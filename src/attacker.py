@@ -1,5 +1,6 @@
 from utils import *
 from builder_loot import runtime_snapshot, runtime_credit_record
+from failure_guard import AutomationFailure
 try:
     import configs
     from configs import *
@@ -548,13 +549,15 @@ class Attacker:
         # Close and reopen CoC to auto complete battle
         if restart:
             logger.info("Builder routine is restarting CoC after deployment")
-            start_coc()
+            if not start_coc():
+                raise AutomationFailure("Builder raid recovery did not verify the village")
         else:
             logger.info("Builder routine is stopping CoC after deployment")
             stop_coc()
         self._builder_attack_snapshot("builder_raid_after_recovery.png")
         after = runtime_snapshot("attack_after") if restart else None
         runtime_credit_record("builder_attack_credit", getattr(self, "_builder_credit_before", None), after)
+        return True
     
     # ============================================================
     # ⚔️ Attack Management
@@ -571,23 +574,27 @@ class Attacker:
                 if in_home_base(): break
             if time.time() - start_time >= timeout:
                 logger.error("Not in home base. Aborting home attack.")
-                return
+                raise AutomationFailure("Home village was not verified before attacking")
             
             # Complete an attack
             if self.start_normal_attack(search_timeout):
                 logger.info("Home raid matchmaking succeeded")
-                if not self.complete_normal_attack(restart=restart, exclude_clan_troops=EXCLUDE_CLAN_TROOPS):
-                    logger.warning("Home raid did not produce a verified result")
+                if self.complete_normal_attack(restart=restart, exclude_clan_troops=EXCLUDE_CLAN_TROOPS) is False:
+                    raise AutomationFailure("Home raid did not produce a verified result")
+                return True
             else:
-                logger.warning(f"Home raid search/scouting failed before deployment (scouting allowance {search_timeout}s); capturing the screen before recovery")
+                logger.warning(f"Home raid search/scouting failed before deployment (scouting allowance {search_timeout}s); capturing the screen without further input")
                 try:
                     Frame_Handler.screenshot("home_raid_search_failed_before_reset.png")
                 except Exception:
                     logger.warning("Could not save the home raid search-failure diagnostic frame")
-                start_coc() # reset in case stuck on find a match screen
+                raise AutomationFailure("Home raid search/scouting was not verified")
         
-        except Exception:
+        except AutomationFailure:
+            raise
+        except Exception as error:
             logger.exception("Error in run_home_base():")
+            raise AutomationFailure("Home raid failed; check the current screen") from error
         finally:
             self._release_home_pointers()
 
@@ -603,17 +610,22 @@ class Attacker:
             if time.time() - start_time >= timeout:
                 logger.error("Not in builder base. Aborting builder attack.")
                 self._builder_attack_snapshot("builder_raid_wrong_village.png")
-                return
+                raise AutomationFailure("Builder village was not verified before attacking")
             
             # Complete an attack
             self._builder_credit_before = runtime_snapshot("attack_before")
             if self.start_builder_attack(timeout):
                 logger.info("Builder raid matchmaking/scouting succeeded; entering deployment")
-                self.complete_builder_attack(restart=restart)
+                if self.complete_builder_attack(restart=restart) is False:
+                    raise AutomationFailure("Builder raid did not complete verified recovery")
+                return True
             else:
-                logger.warning("Builder raid search/scouting failed; resetting CoC without a verified deployment")
+                logger.warning("Builder raid search/scouting failed; leaving the screen unchanged")
                 runtime_credit_record("builder_attack_credit", self._builder_credit_before, None)
-                start_coc() # reset in case stuck on find a match screen
+                raise AutomationFailure("Builder raid search/scouting was not verified")
         
-        except Exception:
+        except AutomationFailure:
+            raise
+        except Exception as error:
             logger.exception("Error in run_builder_base():")
+            raise AutomationFailure("Builder raid failed; check the current screen") from error

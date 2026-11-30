@@ -86,7 +86,7 @@ class Upgrader:
 
     def _click_home_confirm(self, timeout=5):
         return click_with_timeout(
-            lambda: Frame_Handler.locate(self.assets["confirm"], grayscale=False, thresh=0.85, use_cached=True),
+            lambda: Frame_Handler.locate(self.assets["confirm"], grayscale=False, thresh=0.85, use_cached=False),
             timeout=timeout
         )
 

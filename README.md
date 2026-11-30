@@ -126,6 +126,30 @@ Set `PERMANENT_HOME_BUILDERS` to the account's regular builder count, excluding 
 temporary Goblin Builder. Resource checks require the matching village HUD; an
 unrecognized resource display does not count as full.
 
+### Manual Review Stops
+Three consecutive failed task rounds, worker crashes, or recovery requests stop
+automation for that emulator instance. The counter resets after a completed task
+round, but a latched stop persists across worker and launcher restarts. Failure
+backoff cannot be shortened by a temporary attack-mode timer.
+
+Startup observes unknown screens without generic Continue, update, or corner
+clicks. If a known village or supported popup cannot be verified before the
+startup timeout, the game stays open and automation stops for manual review.
+This also means game updates and unsupported dialogs require manual handling.
+Failed raid searches and unverified recovery count as failures, rather than
+silently completing a task round.
+
+Inspect the game and logs before resuming. In the desktop GUI, click **Stop**,
+then **Start** to explicitly reset the stop. For command-line use, stop the
+process first and remove its `failure-guard-<escaped instance>.json` record from
+`~/.CoC_Bot` only after reviewing the cause. Invalid or unreadable safety records
+also require manual reset.
+
+These are operational safeguards, not ban protection. Supercell's
+[Safe and Fair Play Policy](https://supercell.com/en/safe-and-fair-play/)
+prohibits gameplay bots and automation; using this software can result in a
+permanent account ban. Passing tests does not establish that an account is safe.
+
 ## Saved Accounts in One Emulator
 `EXPECTED_VILLAGE = ""` and `SECONDARY_VILLAGE = ""` keep ordinary single-account
 operation. To verify an account by name, set `EXPECTED_VILLAGE` and provide your

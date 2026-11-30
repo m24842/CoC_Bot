@@ -86,7 +86,7 @@ class BlueStacksRecovery:
         except (OSError, subprocess.TimeoutExpired):
             return None
 
-    def ready(self, can_restart):
+    def ready(self, can_restart, *, before_recovery=None):
         """Wait for the selected guest while no worker is using its ADB connection."""
         now = monotonic()
         player = self._player_process()
@@ -106,6 +106,8 @@ class BlueStacksRecovery:
         if player is None:
             self.unready_since = None
             if now >= self.next_launch and not port_open and can_restart():
+                if before_recovery is not None and not before_recovery():
+                    return False
                 self.next_launch = now + 45
                 subprocess.Popen([str(self.player), "--instance", self.instance], cwd=self.player.parent,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -117,6 +119,8 @@ class BlueStacksRecovery:
             self.unready_since = now
 
         if now - self.unready_since >= 120 and now >= self.next_launch and can_restart():
+            if before_recovery is not None and not before_recovery():
+                return False
             self.next_launch = now + 15
             self.unready_since = now
             logger.warning(f"Restarting BlueStacks instance {self.instance} after Android failed to respond")

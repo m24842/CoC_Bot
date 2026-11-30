@@ -166,18 +166,33 @@ class CoC_Bot:
         to_home_base()
         return verify_village()
 
-    def run(self, heartbeat=lambda: None):
+    def run(self, heartbeat=lambda: None, *, guard=None):
         import time
         import utils
         from account_checkpoint import MAX_SWITCH_ATTEMPTS, checkpoint_path, load_switch_checkpoint, record_switch_attempt
+        from failure_guard import guard_for_instance
         from recovery import configured_villages, identify_village, using_village
 
+        if guard is None:
+            guard = guard_for_instance(utils.INSTANCE_ID or configs.DEFAULT_INSTANCE_ID)
         check_interval = 60 * CHECK_INTERVAL
         retry_interval = max(10, check_interval)
+        blocked_reported = False
         while True:
+            if guard.blocked:
+                if not blocked_reported:
+                    logger.error(f"Automation stopped for manual review: {guard.reason}")
+                    blocked_reported = True
+                self._publish_status("safety_stop")
+                heartbeat()
+                time.sleep(10)
+                continue
             started = False
             account_verified = False
             cleanup_attempted = False
+            failure_reason = None
+            review_required = False
+            res = None
             delay = check_interval
             try:
                 advance_task_mode()
@@ -265,9 +280,13 @@ class CoC_Bot:
                 elif res == "account_check":
                     self._publish_status("account_check")
                     delay = retry_interval
+                    failure_reason = "The configured village could not be verified"
+                elif res == "review_required":
+                    review_required = True
                 elif res != "complete":
                     self._publish_status("error")
                     delay = retry_interval
+                    failure_reason = "The bot cycle could not complete"
 
             except Exception:
                 logger.exception("CoC_Bot.run:")
@@ -279,6 +298,23 @@ class CoC_Bot:
                     except Exception:
                         logger.exception("Could not stop CoC after a failed cycle")
                 delay = retry_interval
+                failure_reason = "The bot cycle raised an error"
+
+            try:
+                if review_required:
+                    guard.require_review("An unrecognized startup screen requires manual review")
+                elif failure_reason:
+                    guard.record_failure(failure_reason)
+                    delay = max(60, retry_interval) * (2 ** min(max(0, guard.failures - 1), 3))
+                elif res == "complete":
+                    guard.record_success()
+                if guard.blocked:
+                    self._publish_status("safety_stop")
+            except Exception:
+                logger.exception("Could not persist the automation safety state; stopping")
+                self._publish_status("safety_stop")
+                raise SystemExit(78)
 
             heartbeat()
-            time.sleep(task_mode_delay(delay))
+            # A temporary attack plan must never shorten failure backoff.
+            time.sleep(delay if failure_reason or review_required or guard.blocked else task_mode_delay(delay))

@@ -10,20 +10,25 @@ def gui_disable_sleep():
 
 def launch_proc(args, progress=None):
     from time import monotonic
-    from log import enable_logging
+    from log import enable_logging, logger
     from utils import parse_args, init_instance
     from coc_bot import CoC_Bot
+    from failure_guard import guard_for_instance
     
     parse_args(args.debug, args.id, args.gui, args.gui_port)
-    init_instance(args.id)
     enable_logging(args.id)
+    guard = guard_for_instance(args.id or DEFAULT_INSTANCE_ID)
+    if guard.blocked:
+        logger.error(f"Automation stopped before emulator initialization: {guard.reason}")
+        raise SystemExit(78)
+    init_instance(args.id)
     bot = CoC_Bot()
 
     def heartbeat():
         if progress is not None:
             progress.value = monotonic()
 
-    bot.run(heartbeat=heartbeat)
+    bot.run(heartbeat=heartbeat, guard=guard)
 
 def cmd_launch(args):
     if DISABLE_DEVICE_SLEEP: utils.disable_sleep()
@@ -37,6 +42,7 @@ def gui_launch(args):
     import sys
     import requests
     import utils
+    from failure_guard import guard_for_instance
     from log import enable_logging, logger
     
     workers = {}
@@ -44,6 +50,7 @@ def gui_launch(args):
     recovery = {}
     retry_at = {}
     waiting = set()
+    halted = set()
     pipe = init_gui(args.id, port=args.gui_port)
     args.gui_port = get_gui().server_port
     api = f"http://127.0.0.1:{args.gui_port}"
@@ -91,6 +98,13 @@ def gui_launch(args):
                 process.kill()
         process.join()
         process.close()
+
+    def halt_for_review(instance_id, reason):
+        stop_worker(instance_id)
+        halted.add(instance_id)
+        waiting.discard(instance_id)
+        logger.error(f"Automation for {instance_id} stopped for manual review: {reason}")
+        show_status(instance_id, "safety_stop")
     
     sleep_proc = None
     if DISABLE_DEVICE_SLEEP:
@@ -110,6 +124,12 @@ def gui_launch(args):
                     continue
                 if action == "start":
                     enabled.add(instance_id)
+                    try:
+                        guard_for_instance(instance_id).reset()
+                    except Exception:
+                        halt_for_review(instance_id, "Could not reset the safety state")
+                        continue
+                    halted.discard(instance_id)
                     retry_at.pop(instance_id, None)
                 elif action == "stop":
                     enabled.discard(instance_id)
@@ -117,9 +137,16 @@ def gui_launch(args):
                     waiting.discard(instance_id)
                     recovery.pop(instance_id, None)
                     retry_at.pop(instance_id, None)
+                    halted.discard(instance_id)
                 continue
 
             for instance_id in sorted(enabled):
+                if instance_id in halted:
+                    continue
+                guard = guard_for_instance(instance_id)
+                if guard.blocked:
+                    halt_for_review(instance_id, guard.reason)
+                    continue
                 now = monotonic()
                 if now < retry_at.get(instance_id, 0):
                     continue
@@ -131,6 +158,9 @@ def gui_launch(args):
                     if worker is not None:
                         process, progress = worker
                         if not process.is_alive():
+                            if process.exitcode == 78:
+                                halt_for_review(instance_id, "The worker could not persist its safety state")
+                                continue
                             logger.warning(f"Bot worker for {instance_id} exited ({process.exitcode})")
                         elif emulator is not None and emulator.connection_lost():
                             logger.warning(f"BlueStacks connection lost for {instance_id}")
@@ -139,9 +169,12 @@ def gui_launch(args):
                         else:
                             continue
                         stop_worker(instance_id)
+                        if guard.record_failure("A worker exited, disconnected, or stopped making progress"):
+                            halt_for_review(instance_id, guard.reason)
+                            continue
                         show_status(instance_id, "reconnecting")
                         waiting.add(instance_id)
-                        retry_at[instance_id] = now + 10
+                        retry_at[instance_id] = now + 30 * (2 ** min(guard.failures - 1, 3))
                         continue
 
                     if not may_start(instance_id):
@@ -149,7 +182,10 @@ def gui_launch(args):
                     if instance_id not in waiting:
                         show_status(instance_id, "reconnecting")
                         waiting.add(instance_id)
-                    if emulator is not None and not emulator.ready(lambda: may_start(instance_id)):
+                    if emulator is not None and not emulator.ready(
+                        lambda: may_start(instance_id),
+                        before_recovery=lambda: not guard.record_failure("The emulator required a recovery attempt"),
+                    ):
                         retry_at[instance_id] = now + 5
                         continue
                     # Give queued Stop and GUI-close messages priority over a relaunch.
@@ -157,6 +193,14 @@ def gui_launch(args):
                         start_worker(instance_id)
                 except Exception as error:
                     logger.error(f"Recovery for {instance_id}: {error}")
+                    try:
+                        blocked = guard.record_failure("The worker supervisor encountered an error")
+                    except Exception:
+                        halt_for_review(instance_id, "Could not persist the safety state")
+                        continue
+                    if blocked:
+                        halt_for_review(instance_id, guard.reason)
+                        continue
                     show_status(instance_id, "error")
                     waiting.discard(instance_id)
                     retry_at[instance_id] = now + 30

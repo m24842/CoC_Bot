@@ -130,9 +130,11 @@ def request_perms():
 def require_exit(x=0.99, y=0.99, n=4, delay=0.1):
     def decorator(func):
         def wrapper(*args, **kwargs):
+            from failure_guard import AutomationFailure
+
             result = None
             try: result = func(*args, **kwargs)
-            except (KeyboardInterrupt, SystemExit): raise
+            except (KeyboardInterrupt, SystemExit, AutomationFailure): raise
             except: pass
             Input_Handler.click_exit(x, y, n, delay)
             return result
@@ -796,35 +798,30 @@ def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
                 return (True, "running") if detailed else True
         to_system_home()
         logger.info("Starting CoC...")
+        deadline = time.monotonic() + timeout
+        ADB_Manager.adbutils_device.shell("am start -S -W -n com.supercell.clashofclans/com.supercell.titan.GameApp")
+        _collapse_android_statusbar()
 
-        cont_templates = [render_text("Continue", "SupercellMagic", s, color=(255, 255, 255)) for s in range(25, 35)]
-
-        i = 0
-        start = time.time()
-        while time.time() - start < timeout:
+        while time.monotonic() < deadline:
             if not running():
                 if not detailed: return False
                 else: return False, "paused"
 
-            ADB_Manager.adbutils_device.shell(f"am start {'-S' if i==0 else ''} -W -n com.supercell.clashofclans/com.supercell.titan.GameApp")
-            Input_Handler.click_exit(x=0.99, y=0.01, n=4, delay=0.1)
-            _collapse_android_statusbar()
-            
             frame = Frame_Handler.get_frame(grayscale=False)
             if dismiss_league_placement(frame):
                 frame = Frame_Handler.get_frame(grayscale=False)
             if dismiss_treasure_hunt_chest(frame):
-                i += 1
+                time.sleep(0.25)
                 continue
             if dismiss_delivered_temporary_reward(frame):
-                i += 1
+                time.sleep(0.25)
                 continue
             reward_open = _daily_reward_overlay(frame)
             if reward_open:
                 if not startup_verified(frame, dimmed=True):
                     return (False, "account_check") if detailed else False
                 if dismiss_daily_reward(frame):
-                    i += 1
+                    time.sleep(0.25)
                     continue
 
             home = in_home_base(frame)
@@ -839,21 +836,16 @@ def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
                 TEMP_CACHE["location"] = "builder_base"
                 break
 
-            cont_locs = Frame_Handler.batch_locate(cont_templates, grayscale=False, thresh=0.7, prefilter=True, ref="cc", use_cached=True)
-            for x, y in cont_locs:
-                if x is not None and y is not None:
-                    Input_Handler.click(x, y)
-            
-            update_coc(timeout=5, from_in_game=True)
-            
-            i += 1
-        if time.time() - start > timeout:
+            # Unknown dialogs, including update or account notices, need manual
+            # review. A lone Continue/UPDATE label cannot authorize game input.
+            time.sleep(0.25)
+        else:
             try:
                 Frame_Handler.screenshot("startup_blocked.png")
             except Exception as error:
                 logger.warning(f"Could not save the blocked startup screen: {error}")
-            stop_coc(sleep=configs.SUSPEND_EMULATOR_ON_IDLE)
-            raise Exception("Failed to start CoC")
+            logger.warning("Startup screen was not recognized; leaving CoC open for manual review")
+            return (False, "review_required") if detailed else False
         logger.info("CoC started")
         if not detailed: return True
         else: return True, "running"

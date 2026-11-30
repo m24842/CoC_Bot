@@ -320,6 +320,8 @@
                 last_checked_string = `Reconnecting…`;
             } else if (run_status == "account_check") {
                 last_checked_string = `Waiting for the configured village`;
+            } else if (run_status == "safety_stop") {
+                last_checked_string = `Stopped for review. Check the game, then Stop and Start to resume.`;
             } else if (run_status == "error") {
                 last_checked_string = ``;
             }
@@ -331,8 +333,8 @@
             const total_time_left = end_time - current_time;
             const time_left = Math.max(0, total_time_left - (now - start) / 1000);
 
-            if (run_status == "error") {
-                document.getElementById('countdown_title').innerText = `Error!`;
+            if (run_status == "error" || run_status == "safety_stop") {
+                document.getElementById('countdown_title').innerText = run_status == "safety_stop" ? `Review required` : `Error!`;
                 document.getElementById('countdown_time').innerText = ``;
                 document.getElementById('left_padding').innerText = ``;
                 document.getElementById('right_padding').innerText = ``;

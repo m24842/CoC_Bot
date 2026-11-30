@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import coc_bot
 import recovery
 import account_checkpoint
+from failure_guard import FailureGuard
 
 
 PRIMARY = recovery.VillageProfile("PrimaryVillage", 6)
@@ -67,7 +68,7 @@ class AccountRotationTest(unittest.TestCase):
             stack.enter_context(patch.dict(sys.modules, {"account_switch": switch_module}))
             sleep = stack.enter_context(patch("time.sleep", side_effect=AfterSweep))
             with self.assertRaises(AfterSweep):
-                bot.run()
+                bot.run(guard=FailureGuard(checkpoint_file.with_name("guard.json")))
             startup.assert_called_once_with(detailed=True, startup_profiles=profiles)
             sleep.assert_called_once()
             completed_checkpoint = account_checkpoint.load_switch_checkpoint(checkpoint_file)
