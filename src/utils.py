@@ -774,6 +774,7 @@ def _collapse_android_statusbar():
 
 def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
     import time
+    from connection_recovery import StartupRecoveryBudget, loading_screen_visible, read_connection_retry_position
     from game_popups import dismiss_delivered_temporary_reward, dismiss_league_placement, dismiss_treasure_hunt_chest
     from recovery import identify_village, verify_village
 
@@ -796,13 +797,42 @@ def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
                 TEMP_CACHE["location"] = "home_base" if home else "builder_base"
                 logger.info("CoC already open; continuing the verified village")
                 return (True, "running") if detailed else True
-        to_system_home()
-        logger.info("Starting CoC...")
-        deadline = time.monotonic() + timeout
-        ADB_Manager.adbutils_device.shell("am start -S -W -n com.supercell.clashofclans/com.supercell.titan.GameApp")
-        _collapse_android_statusbar()
+        recovery_budget = StartupRecoveryBudget(time.monotonic(), timeout)
+        next_connection_probe = 0
+        verified_location = None
+        device = getattr(ADB_Manager, "_uiautomator_device", None)
+        existing_connection = read_connection_retry_position(device)
+        if existing_connection is not None:
+            # The active, package-bound native dialog proves the game is
+            # already open. Do not force-stop it before its targeted recovery.
+            recovery_budget.observe("connection")
+            logger.info("Recovering the verified existing CoC connection without restarting the game")
+            while (time.monotonic() < recovery_budget.deadline
+                   and not recovery_budget.retry_due(time.monotonic())):
+                if not running():
+                    return (False, "paused") if detailed else False
+                time.sleep(min(0.25, max(0, recovery_budget.deadline - time.monotonic())))
+            # Do not retain coordinates across the backoff: the dialog must
+            # still be exactly the supported connection notice immediately
+            # before the click, and Stop takes priority over the retry.
+            existing_connection = read_connection_retry_position(device)
+            now = time.monotonic()
+            if existing_connection is not None and recovery_budget.retry_due(now):
+                if not running():
+                    return (False, "paused") if detailed else False
+                recovery_budget.record_retry(now)
+                Input_Handler.click(*existing_connection)
+                logger.warning(f"Retrying the verified connection-loss dialog ({recovery_budget.retries}/{recovery_budget.max_retries})")
+            elif existing_connection is None:
+                recovery_budget.observe("unknown")
+            next_connection_probe = now + 1
+        else:
+            to_system_home()
+            logger.info("Starting CoC...")
+            ADB_Manager.adbutils_device.shell("am start -S -W -n com.supercell.clashofclans/com.supercell.titan.GameApp")
+            _collapse_android_statusbar()
 
-        while time.monotonic() < deadline:
+        while time.monotonic() < recovery_budget.deadline:
             if not running():
                 if not detailed: return False
                 else: return False, "paused"
@@ -831,21 +861,47 @@ def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
             
             if home:
                 TEMP_CACHE["location"] = "home_base"
+                verified_location = "home_base"
                 break
             elif builder:
                 TEMP_CACHE["location"] = "builder_base"
+                verified_location = "builder_base"
                 break
 
-            # Unknown dialogs, including update or account notices, need manual
-            # review. A lone Continue/UPDATE label cannot authorize game input.
+            if loading_screen_visible(frame):
+                recovery_budget.observe("loading")
+            else:
+                now = time.monotonic()
+                if now >= next_connection_probe:
+                    recovery_budget.observe("unknown")
+                    next_connection_probe = now + 1
+                    # Use the already-connected device only. A hierarchy probe
+                    # must not trigger an unbounded device reconnection itself.
+                    device = getattr(ADB_Manager, "_uiautomator_device", None)
+                    retry_position = read_connection_retry_position(device)
+                    if retry_position is not None:
+                        recovery_budget.observe("connection")
+                        now = time.monotonic()
+                        if recovery_budget.retry_due(now):
+                            if not running():
+                                return (False, "paused") if detailed else False
+                            recovery_budget.record_retry(now)
+                            Input_Handler.click(*retry_position)
+                            logger.warning(f"Retrying the verified connection-loss dialog ({recovery_budget.retries}/{recovery_budget.max_retries})")
+                if time.monotonic() >= recovery_budget.deadline:
+                    break
+
+            # Unknown dialogs, including update or account notices, receive no
+            # generic Continue/UPDATE/corner clicks.
             time.sleep(0.25)
-        else:
+        if verified_location is None:
             try:
                 Frame_Handler.screenshot("startup_blocked.png")
             except Exception as error:
                 logger.warning(f"Could not save the blocked startup screen: {error}")
-            logger.warning("Startup screen was not recognized; leaving CoC open for manual review")
-            return (False, "review_required") if detailed else False
+            status = recovery_budget.failure_status
+            logger.warning(f"Startup stopped after bounded observation ({status}); leaving CoC open")
+            return (False, status) if detailed else False
         logger.info("CoC started")
         if not detailed: return True
         else: return True, "running"

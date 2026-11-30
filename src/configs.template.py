@@ -19,6 +19,7 @@ DEFAULT_INSTANCE_ID = INSTANCE_IDS[0]
 # REQUIRED: General Settings
 LOCAL_GUI = True # web app not required
 CHECK_INTERVAL = 5 # minutes
+SMART_IDLE_CHECK_INTERVAL = 15 # minutes when every configured account is verified idle; 0 disables, capped at 60
 
 # REQUIRED: Upgrade settings
 MAX_UPGRADES_PER_CHECK = 10 # applies to both home and builder base

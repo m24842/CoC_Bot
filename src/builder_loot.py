@@ -193,6 +193,17 @@ def runtime_credit_record(kind, before, after, cart_evidence=None):
             logger.info(f"Builder {kind}: net stored Gold +{record['net_gold_credit']}; stored Elixir +{record['stored_elixir_delta']}; gems unchanged; uncollected defense earnings not measured")
         else:
             logger.warning(f"Builder {kind}: unverified ({record['reason']}); no zero-credit claim")
+        from activity_status import report_activity
+        from recovery import active_village_name
+
+        account = active_village_name()
+        if account:
+            label = "Builder raid" if kind == "builder_attack_credit" else "Builder cart collection"
+            observed = {"verified": record["verified"], "kind": label, "village": "Builder"}
+            if record["verified"]:
+                observed.update(gold=record["net_gold_credit"], elixir=record["stored_elixir_delta"],
+                                event_id=f"{kind}:{record['time_utc']}")
+            report_activity(account=account, loot=observed)
         return record
     except Exception:
         return None

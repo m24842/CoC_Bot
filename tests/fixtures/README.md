@@ -11,7 +11,8 @@ recognition geometry; the siege fixture is already a cropped troop-card strip.
 
 The images cover Home and Builder resource bars, enabled and disabled popup
 controls, event reward and chest screens, gold-only wall controls, siege cards,
-and reinforcement stacks. Tests alter these observed pixels to exercise missing
+reinforcement stacks, a regular research confirmation, and startup loading
+anchors. Tests alter these observed pixels to exercise missing
 anchors, occlusion, dimming, wrong currencies, unavailable prices, and multiple
 possible controls.
 

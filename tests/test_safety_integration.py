@@ -31,8 +31,10 @@ class WorkerSafetyTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.guard = FailureGuard(Path(self.folder.name) / "guard.json")
 
-    def observe(self, *, startup=(False, "error"), rounds=1, failure=None):
+    def observe(self, *, startup=(False, "error"), rounds=1, failure=None, idle=False):
         bot = coc_bot.CoC_Bot()
+        bot._last_pass_idle = idle
+        bot._last_pass_task_settings = frozenset()
         waits = []
         profile = recovery.VillageProfile("", 5)
 
@@ -53,7 +55,7 @@ class WorkerSafetyTests(unittest.TestCase):
             work = stack.enter_context(patch.object(bot, "_run_village_pass", return_value=True,
                                                    side_effect=failure))
             status = stack.enter_context(patch.object(bot, "_publish_status"))
-            stack.enter_context(patch("time.sleep", side_effect=wait))
+            stack.enter_context(patch.object(bot, "_wait_for_next_cycle", side_effect=lambda delay, heartbeat, **kw: wait(delay)))
             with self.assertRaises(EndObservation):
                 bot.run(guard=self.guard)
         return SimpleNamespace(waits=waits, start=start, stop=stop, work=work,
@@ -96,6 +98,12 @@ class WorkerSafetyTests(unittest.TestCase):
 
     def test_pause_does_not_count_as_a_failure(self):
         self.observe(startup=(False, "paused"))
+        self.assertEqual(self.guard.failures, 0)
+
+    def test_completed_idle_round_uses_smart_wait_and_keeps_attack_plan_deadline(self):
+        with patch.object(coc_bot.configs, "SMART_IDLE_CHECK_INTERVAL", 15, create=True):
+            observed = self.observe(startup=(True, "running"), idle=True)
+        observed.shorten.assert_called_once_with(900, idle=True)
         self.assertEqual(self.guard.failures, 0)
 
     def test_persistence_failure_exits_with_non_restartable_code(self):
@@ -165,7 +173,8 @@ class SupervisorSafetyTests(unittest.TestCase):
         processes, post = self.observe()
         self.assertEqual(processes, [])
         self.assertTrue(self.guard.blocked)
-        self.assertEqual(post.call_args.kwargs["json"], {"status": "safety_stop"})
+        self.assertTrue(any(call.kwargs.get("json") == {"status": "safety_stop"} for call in post.call_args_list))
+        self.assertEqual(post.call_args.kwargs["json"]["pause_reason"], "Unknown screen")
 
     def test_repeated_worker_crashes_are_bounded_across_restarts(self):
         processes, _ = self.observe()
@@ -177,7 +186,8 @@ class SupervisorSafetyTests(unittest.TestCase):
     def test_safety_persistence_exit_code_is_not_automatically_restarted(self):
         processes, post = self.observe(exitcode=78)
         self.assertEqual(len(processes), 1)
-        self.assertEqual(post.call_args.kwargs["json"], {"status": "safety_stop"})
+        self.assertTrue(any(call.kwargs.get("json") == {"status": "safety_stop"} for call in post.call_args_list))
+        self.assertIn("safety state", post.call_args.kwargs["json"]["pause_reason"])
 
     def test_explicit_stop_then_start_can_reset_review_latch(self):
         self.guard.require_review("Reviewed by user")

@@ -451,6 +451,12 @@ class Attacker:
             if consecutive >= 2:
                 Frame_Handler.save_frame(frame, "home_raid_result.png")
                 logger.info("Home raid result captured before returning home")
+                from activity_status import report_activity
+                from recovery import active_village_name
+
+                account = active_village_name()
+                if account:
+                    report_activity(account=account, loot={"verified": False, "kind": "Home raid; resource amounts not verified", "village": "Home"})
                 Input_Handler.click(x, y)
                 home_deadline = time.monotonic() + 30
                 while time.monotonic() < home_deadline:
@@ -566,6 +572,7 @@ class Attacker:
     @require_exit()
     def run_home_base(self, timeout=10, restart=True, search_timeout=45):
         import time
+        import home_loot
         
         try:
             # Make sure in home base
@@ -577,10 +584,12 @@ class Attacker:
                 raise AutomationFailure("Home village was not verified before attacking")
             
             # Complete an attack
+            credit_before = home_loot.runtime_snapshot("attack_before")
             if self.start_normal_attack(search_timeout):
                 logger.info("Home raid matchmaking succeeded")
                 if self.complete_normal_attack(restart=restart, exclude_clan_troops=EXCLUDE_CLAN_TROOPS) is False:
                     raise AutomationFailure("Home raid did not produce a verified result")
+                home_loot.runtime_credit_record(credit_before, home_loot.runtime_snapshot("attack_after"))
                 return True
             else:
                 logger.warning(f"Home raid search/scouting failed before deployment (scouting allowance {search_timeout}s); capturing the screen without further input")

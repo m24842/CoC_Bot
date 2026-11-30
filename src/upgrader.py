@@ -12,6 +12,24 @@ class Upgrader:
     def __init__(self):
         self.assets = Asset_Manager.upgrader_assets
         self.misc_assets = Asset_Manager.misc_assets
+        self.slot_observations = {}
+
+    def _observe_slot(self, key, value):
+        if not hasattr(self, "slot_observations"):
+            self.slot_observations = {}
+        self.slot_observations[key] = value
+        return value
+
+    @staticmethod
+    def _report_confirmed_upgrade(name, village):
+        try:
+            from activity_status import report_activity
+            from recovery import active_village_name
+
+            report_activity(account=active_village_name(),
+                            upgrade={"name": name, "village": village, "verified": True})
+        except Exception:
+            logger.exception("Could not publish the confirmed upgrade")
 
     # ============================================================
     # 📱 Screen Interaction
@@ -84,11 +102,173 @@ class Upgrader:
 
         return click_with_timeout(locate, timeout=timeout)
 
-    def _click_home_confirm(self, timeout=5):
+    def _click_home_confirm(self, timeout=5, *, upgrade_name=None,
+                            currencies=("gold", "elixir", "dark_elixir")):
         return click_with_timeout(
-            lambda: Frame_Handler.locate(self.assets["confirm"], grayscale=False, thresh=0.85, use_cached=False),
+            lambda: self._payment_confirm_location(
+                Frame_Handler.get_frame(grayscale=False), upgrade_name, currencies),
             timeout=timeout
         )
+
+    @staticmethod
+    def _confident_upgrade_name(names, matches):
+        import math
+
+        if not names or len(names) != len(matches):
+            raise ValueError("No complete upgrade-name comparison")
+        candidates = []
+        for name, (x, y, confidence) in zip(names, matches):
+            confidence = float(confidence)
+            if not math.isfinite(confidence):
+                raise ValueError("Non-finite upgrade-name confidence")
+            located = (x is not None and y is not None
+                       and math.isfinite(float(x)) and math.isfinite(float(y)))
+            candidates.append((confidence if located else -1, name))
+        candidates.sort(reverse=True)
+        confidence, name = candidates[0]
+        if confidence < .85 or (len(candidates) > 1 and confidence - candidates[1][0] < .08):
+            raise ValueError("Upgrade name is weak or ambiguous")
+        return name.casefold()
+
+    def _recognize_upgrade_name(self, frame, categories):
+        x, y = Frame_Handler.locate(self.assets["upgrade_name"], frame=frame, ref="lc", thresh=.9)
+        if x is None or y is None or not (.05 <= x <= .9 and .01 <= y <= .25):
+            raise ValueError("Upgrade dialog title was not verified")
+        section = Frame_Handler.crop(frame, x + .122, max(0, y - .04), 1 - x, y + .035)
+        if section.size == 0:
+            raise ValueError("Upgrade title has invalid geometry")
+        section = Frame_Handler.high_contrast(section, thresh=200)
+        # Repeated vocabulary entries are one identity, not competing names.
+        distinct = {}
+        for name in get_vocab_in_categories(categories):
+            if isinstance(name, str) and name.strip():
+                distinct.setdefault(name.casefold(), name)
+        names = list(distinct.values())
+        templates = self._get_upgrade_templates(names, include_new=False, font_size=35)
+        matches = Frame_Handler.batch_locate(templates, section, thresh=0, grayscale=True,
+                                             return_confidence=True)
+        return self._confident_upgrade_name(names, matches)
+
+    @staticmethod
+    def _confirmation_price(region):
+        """Read one complete white price line using local digit shapes only."""
+        import cv2, numpy as np
+
+        if region.size == 0 or Upgrader._wall_price_is_red(region):
+            return None
+        white = cv2.inRange(region, (220, 220, 220), (255, 255, 255))
+        count, _, stats, _ = cv2.connectedComponentsWithStats(white, 8)
+        components = [tuple(map(int, stats[index])) for index in range(1, count)
+                      if stats[index, cv2.CC_STAT_HEIGHT] >= 10
+                      and stats[index, cv2.CC_STAT_AREA] >= 20]
+        components.sort()
+        if not 1 <= len(components) <= 9:
+            return None
+        tops = [top for left, top, width, height, area in components]
+        heights = [height for left, top, width, height, area in components]
+        if max(tops) - min(tops) > 5 or max(heights) - min(heights) > 5:
+            return None
+        values = []
+        for index, (left, top, width, height, area) in enumerate(components):
+            if width > 2 * height or height > 40:
+                return None
+            if index and left - (components[index - 1][0] + components[index - 1][2]) > height * 1.5:
+                return None
+            glyph = white[top:top + height, left:left + width]
+            scores = []
+            for digit in range(10):
+                best = 0
+                for size in range(20, 36):
+                    template = Frame_Handler.grayscale(render_text(str(digit), "SupercellMagic", size))
+                    template = cv2.inRange(template, 220, 255)
+                    ys, xs = np.where(template)
+                    if not len(xs):
+                        continue
+                    template = template[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+                    if abs(template.shape[1] / template.shape[0] - width / height) > .15:
+                        continue
+                    template = cv2.resize(template, (width, height), interpolation=cv2.INTER_NEAREST)
+                    score = float(cv2.matchTemplate(glyph, template, cv2.TM_CCOEFF_NORMED)[0, 0])
+                    if np.isfinite(score):
+                        best = max(best, score)
+                scores.append((best, str(digit)))
+            scores.sort(reverse=True)
+            if scores[0][0] < .80 or scores[0][0] - scores[1][0] < .10:
+                return None
+            values.append(scores[0][1])
+        if len(values) > 1 and values[0] == "0":
+            return None
+        amount = int("".join(values))
+        return amount if amount > 0 else None
+
+    def _payment_currency_present(self, region, currency):
+        import cv2, numpy as np
+
+        names = {"gold": "home_gold", "builder_gold": "builder_gold",
+                 "elixir": "currency_elixir", "builder_elixir": "currency_builder_elixir",
+                 "dark_elixir": "currency_dark_elixir", "gems": "currency_gems"}
+        template = self.assets.get(names.get(currency, ""))
+        if template is None or region.size == 0:
+            return False
+
+        def mask(image):
+            hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+            if currency in ("gold", "builder_gold"):
+                return cv2.inRange(hsv, (15, 120, 120), (42, 255, 255))
+            if currency in ("elixir", "builder_elixir"):
+                return cv2.inRange(hsv, (130, 100, 100), (175, 255, 255))
+            if currency == "gems":
+                return cv2.inRange(hsv, (35, 70, 80), (90, 255, 255))
+            return cv2.inRange(hsv, (100, 20, 20), (179, 255, 180))
+
+        observed_mask = mask(region)
+        for scale in np.arange(.35, 1.21, .025):
+            icon = cv2.resize(template, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+            if icon.shape[0] > region.shape[0] or icon.shape[1] > region.shape[1]:
+                continue
+            silhouette = mask(icon)
+            if cv2.countNonZero(silhouette) < 20:
+                continue
+            color = cv2.matchTemplate(region, icon, cv2.TM_CCORR_NORMED, mask=silhouette)
+            shape = cv2.matchTemplate(observed_mask, silhouette, cv2.TM_CCOEFF_NORMED)
+            if np.any((np.nan_to_num(color, nan=0, posinf=0, neginf=0) >= .985)
+                      & (np.nan_to_num(shape, nan=0, posinf=0, neginf=0) >= .75)):
+                return True
+        return False
+
+    def _payment_confirm_location(self, frame, upgrade_name, currencies):
+        import cv2, numpy as np
+
+        allowed = set(currencies)
+        normal = {"gold", "elixir", "dark_elixir", "builder_gold", "builder_elixir"}
+        if not isinstance(upgrade_name, str) or not upgrade_name.strip() or not allowed or not allowed <= normal:
+            return None, None
+        if not isinstance(frame, np.ndarray) or frame.shape != (1080, 1920, 3) or frame.dtype != np.uint8:
+            return None, None
+        try:
+            if self._recognize_upgrade_name(frame, ["all"]) != upgrade_name.casefold():
+                return None, None
+        except (ValueError, KeyError):
+            return None, None
+        valid = []
+        for x, y, width, height in self._wall_label_matches(frame, self.assets["confirm"], .90):
+            if not (.15 <= x / 1920 <= .85 and .65 <= y / 1080 <= .92):
+                continue
+            left, right = max(0, int(x - .60 * width)), min(1920, int(x + .60 * width))
+            top, bottom = max(0, int(y - .5 * height)), min(1080, int(y + 2.3 * height))
+            button = frame[top:bottom, left:right]
+            green = cv2.inRange(button, (150, 190, 0), (235, 255, 190))
+            if cv2.countNonZero(green) < green.size * .20:
+                continue
+            price = frame[int(y + .65 * height):int(y + 1.85 * height), left:int(x + .25 * width)]
+            icon = frame[int(y + .4 * height):bottom, int(x + .25 * width):right]
+            amount = self._confirmation_price(price)
+            if amount is None or self._payment_currency_present(button, "gems"):
+                continue
+            observed = [currency for currency in normal if self._payment_currency_present(icon, currency)]
+            if len(observed) == 1 and observed[0] in allowed:
+                valid.append((x / 1920, y / 1080))
+        return valid[0] if len(valid) == 1 else (None, None)
 
     @staticmethod
     def _wall_price_is_red(region):
@@ -226,9 +406,10 @@ class Upgrader:
         finally:
             Frame_Handler.cached_frame = cached_frame
 
-    def _click_builder_confirm(self, timeout=5):
+    def _click_builder_confirm(self, timeout=5, *, upgrade_name=None,
+                               currencies=("builder_gold", "builder_elixir")):
         return click_with_timeout(
-            lambda: self._find_builder_confirm(),
+            lambda: self._find_builder_confirm(upgrade_name, currencies),
             timeout=timeout
         )
 
@@ -362,6 +543,7 @@ class Upgrader:
         return Upgrader._regular_available_slots("/".join(digits), permanent_slots)
     
     def get_home_builders(self, timeout=60, use_cached_frame=False):
+            self._observe_slot("home_builders", None)
             import time
             from recovery import active_home_builders
             
@@ -371,7 +553,7 @@ class Upgrader:
                     section = Frame_Handler.get_frame_section(0.89, 0.75, -0.07, -0.21, high_contrast=True, use_cached=use_cached_frame)
                     if configs.DEBUG: Frame_Handler.save_frame(section, "home_builders.png")
                     
-                    return self._read_regular_slot_counter(section, active_home_builders())
+                    return self._observe_slot("home_builders", self._read_regular_slot_counter(section, active_home_builders()))
                 except (KeyboardInterrupt, SystemExit): raise
                 except Exception as e:
                     logger.error(f"Upgrader.get_home_builders: {e}")
@@ -380,6 +562,7 @@ class Upgrader:
             raise Exception("Failed to get home builders")
     
     def get_builder_builders(self, timeout=60, use_cached_frame=False):
+        self._observe_slot("builder_builders", None)
         import time, numpy as np
         
         start = time.time()
@@ -417,7 +600,7 @@ class Upgrader:
                 xs, ys, cs = zip(*xycs)
                 if max(cs) < 0.8: continue
                 available = np.argmax(cs) % 10
-                return available
+                return self._observe_slot("builder_builders", int(available))
             except (KeyboardInterrupt, SystemExit): raise
             except Exception as e:
                 logger.error(f"Upgrader.get_builder_builders: {e}")
@@ -426,6 +609,7 @@ class Upgrader:
         raise Exception("Failed to get builder builders")
 
     def home_lab_available(self, timeout=60, use_cached_frame=False):
+        self._observe_slot("home_lab", None)
         import time, numpy as np
         
         start = time.time()
@@ -434,7 +618,7 @@ class Upgrader:
                 section = Frame_Handler.get_frame_section(0.94, 0.75, -0.02, -0.21, high_contrast=True, use_cached=use_cached_frame)
                 if configs.DEBUG: Frame_Handler.save_frame(section, "home_lab.png")
                 
-                return self._read_regular_slot_counter(section, 1) > 0
+                return self._observe_slot("home_lab", self._read_regular_slot_counter(section, 1) > 0)
             except (KeyboardInterrupt, SystemExit): raise
             except Exception as e:
                 logger.error(f"Upgrader.home_lab_available: {e}")
@@ -443,6 +627,7 @@ class Upgrader:
         raise Exception("Failed to get home lab availability")
 
     def builder_lab_available(self, timeout=60, use_cached_frame=False):
+        self._observe_slot("builder_lab", None)
         import time, numpy as np
         
         start = time.time()
@@ -480,7 +665,7 @@ class Upgrader:
                 xs, ys, cs = zip(*xycs)
                 if max(cs) < 0.8: continue
                 available = np.argmax(cs) % 10
-                return available > 0
+                return self._observe_slot("builder_lab", bool(available > 0))
             except (KeyboardInterrupt, SystemExit): raise
             except Exception as e:
                 logger.error(f"Upgrader.builder_lab_available: {e}")
@@ -490,6 +675,7 @@ class Upgrader:
     
     @require_exit(x=0.99, y=0.01)
     def pet_house_available(self, timeout=60, use_cached_frame=False):
+            self._observe_slot("pet_house", None)
             import time, numpy as np
             
             self._click_build_button()
@@ -529,7 +715,7 @@ class Upgrader:
                     xs, ys, cs = zip(*xycs)
                     if max(cs) < 0.8: continue
                     available = np.argmax(cs) % 10
-                    return available > 0
+                    return self._observe_slot("pet_house", bool(available > 0))
                 except (KeyboardInterrupt, SystemExit): raise
                 except Exception as e:
                     logger.error(f"Upgrader.pet_house_available: {e}")
@@ -592,16 +778,7 @@ class Upgrader:
         return not check_color((255, 123, 114), section, tol=10)
 
     def _get_upgrade_name(self, categories=["all"]):
-        import numpy as np
-        x, y = Frame_Handler.locate(self.assets["upgrade_name"], ref="lc", thresh=0.9)
-        assert x is not None and y is not None, "Failed to locate upgrade name"
-        section = Frame_Handler.get_frame_section(x+0.122, y-0.04, 1-x, y+0.035, high_contrast=True, thresh=255, use_cached=True)
-        if configs.DEBUG: Frame_Handler.save_frame(section, "upgrade_name.png")
-        upgrade_names = get_vocab_in_categories(categories)
-        templates = self._get_upgrade_templates(upgrade_names, include_new=False, font_size=35)
-        # upgrade_name = spell_check(re.sub(r"\s*x\d+$", "", OCR_Handler.get_text(section)[0].lower()[:-3]), categories, phrase_level=True)
-        res = Frame_Handler.batch_locate(templates, section, thresh=0.0, grayscale=True, return_confidence=True)
-        return upgrade_names[np.argmax([c for x, y, c in res])].lower()
+        return self._recognize_upgrade_name(Frame_Handler.get_frame(grayscale=False), categories)
 
     def _get_upgrade_menu(self, frame, return_bounds=False, pet_house=False):
         menu_left = 0.775 if not pet_house else 0.8
@@ -649,32 +826,10 @@ class Upgrader:
                 potential_y_locs.append(wc)
         return np.array(potential_y_locs)
 
-    def _find_builder_confirm(self):
-        import cv2, numpy as np
-        from scipy.ndimage import gaussian_filter1d
-        thresh = 0.2
-        section = Frame_Handler.get_frame_section(0.0, 0.9, 1.0, 0.92, grayscale=False)
-        section = cv2.cvtColor(section, cv2.COLOR_RGB2LAB).astype(np.float32)
-        btn_color = cv2.cvtColor(np.array([[[189, 230, 76]]], dtype=np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
-        diff = np.linalg.norm((section - btn_color)/255, axis=2).mean(0)
-        diff = gaussian_filter1d(diff, sigma=10)
-        min_loc = np.argmin(diff)
-        x = min_loc / section.shape[1]
-        if diff[min_loc] > thresh: return None, None
-        x1 = x
-        i = min_loc
-        while i > 0 and diff[i] < thresh:
-            x1 = i / section.shape[1]
-            i -= 1
-        x2 = x
-        i = min_loc
-        while i < section.shape[1]-1 and diff[i] < thresh:
-            x2 = i / section.shape[1]
-            i += 1
-        x = (x1 + x2) / 2
-        y = 0.85
-        return x, y
-    
+    def _find_builder_confirm(self, upgrade_name=None, currencies=("builder_gold", "builder_elixir")):
+        return self._payment_confirm_location(
+            Frame_Handler.get_frame(grayscale=False), upgrade_name, currencies)
+
     def _scroll_locate_upgrade(self, locate_func, menu_left, menu_right, menu_top, menu_bottom, dir="down"):
         # First two return values of locate_func should be x and y of located upgrade
         import time, numpy as np
@@ -825,7 +980,7 @@ class Upgrader:
             if wall_selected or upgrade_name == "wall" or wall_prompt:
                 if not allow_walls or not self._click_wall_gold_confirm(): return None
                 upgrade_name = "wall"
-            elif not self._click_home_confirm(): return None
+            elif not self._click_home_confirm(upgrade_name=upgrade_name): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -959,7 +1114,7 @@ class Upgrader:
                 self._save_upgrade_diagnostic(frame, "home_specified_upgrade_before_confirm.png")
             confirm_clicked = (self._click_wall_gold_confirm()
                                if wall_selected or upgrade_name == "wall" or wall_prompt
-                               else self._click_home_confirm())
+                               else self._click_home_confirm(upgrade_name=upgrade_name))
             if wall_priority:
                 logger.info(f"Wall confirmation match/click outcome: {confirm_clicked}; purchase not yet verified")
                 self._save_wall_diagnostic("after_confirm")
@@ -1097,7 +1252,7 @@ class Upgrader:
 
             # Click confirm button
             Frame_Handler.screenshot("home_lab_before_confirm.png")
-            if not self._click_home_confirm():
+            if not self._click_home_confirm(upgrade_name=upgrade_name, currencies=("elixir", "dark_elixir")):
                 logger.warning("Home research confirmation button was not recognized")
                 return None
             time.sleep(0.5)
@@ -1186,7 +1341,7 @@ class Upgrader:
             
             # Click confirm button
             Frame_Handler.screenshot("home_lab_before_confirm.png")
-            if not self._click_home_confirm():
+            if not self._click_home_confirm(upgrade_name=upgrade_name, currencies=("elixir", "dark_elixir")):
                 logger.warning("Home research confirmation button was not recognized")
                 return None
             time.sleep(0.5)
@@ -1313,7 +1468,7 @@ class Upgrader:
             upgrade_name = self._get_upgrade_name(["pets"])
 
             # Click confirm button
-            if not self._click_home_confirm(): return None
+            if not self._click_home_confirm(upgrade_name=upgrade_name, currencies=("dark_elixir",)): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1403,7 +1558,7 @@ class Upgrader:
             upgrade_name = self._get_upgrade_name(["pets"])
             
             # Click confirm button
-            if not self._click_home_confirm(): return None
+            if not self._click_home_confirm(upgrade_name=upgrade_name, currencies=("dark_elixir",)): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1490,7 +1645,7 @@ class Upgrader:
             Input_Handler.click(x_upgrade, y_upgrade)
             
             # Click confirm button
-            if not self._click_builder_confirm(): return None
+            if not self._click_builder_confirm(upgrade_name=upgrade_name): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1574,7 +1729,7 @@ class Upgrader:
             time.sleep(0.5)
             
             # Click confirm button
-            if not self._click_builder_confirm(): return None
+            if not self._click_builder_confirm(upgrade_name=upgrade_name): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1657,7 +1812,7 @@ class Upgrader:
             Input_Handler.click(x_upgrade, y_upgrade)
             
             # Click confirm button
-            if not self._click_builder_confirm(): return None
+            if not self._click_builder_confirm(upgrade_name=upgrade_name, currencies=("builder_elixir",)): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1736,7 +1891,7 @@ class Upgrader:
             Input_Handler.click(x, y)
             
             # Find confirm button
-            if not self._click_builder_confirm(): return None
+            if not self._click_builder_confirm(upgrade_name=upgrade_name, currencies=("builder_elixir",)): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -1896,6 +2051,8 @@ class Upgrader:
         except: pass
 
         for upgrade in upgrades_started + lab_upgrades_started + pet_upgrades_started:
+            if upgrade != "wall":
+                self._report_confirmed_upgrade(upgrade, "Home")
             send_notification(f"Started upgrading {upgrade}")
     
     def run_builder_base(self, exclude_base=False, exclude_lab=False):
@@ -1942,4 +2099,6 @@ class Upgrader:
             logger.warning("Encountered an error while attempting to upgrade builder lab. Retrying...")
         
         for upgrade in upgrades_started + lab_upgrades_started:
+            if upgrade != "wall":
+                self._report_confirmed_upgrade(upgrade, "Builder")
             send_notification(f"Started upgrading {upgrade}")

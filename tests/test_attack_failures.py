@@ -29,6 +29,8 @@ class AttackFailureTests(unittest.TestCase):
             stack.enter_context(patch.object(attacker.Frame_Handler, "screenshot"))
             stack.enter_context(patch.object(attacker, "runtime_snapshot"))
             stack.enter_context(patch.object(attacker, "runtime_credit_record"))
+            stack.enter_context(patch("home_loot.runtime_snapshot", return_value={"verified": False}))
+            stack.enter_context(patch("home_loot.runtime_credit_record"))
             stack.enter_context(patch.object(attacker, "logger"))
             release = stack.enter_context(patch.object(self.raid, "_release_home_pointers"))
             startup = stack.enter_context(patch.object(attacker, "start_coc"))
@@ -109,6 +111,22 @@ class AttackFailureTests(unittest.TestCase):
                         self.raid.complete_builder_attack()
                     credit.assert_not_called()
                 startup.assert_called_once_with()
+
+    def test_home_credits_are_recorded_only_after_a_verified_raid_completion(self):
+        for completed in (True, False):
+            with self.subTest(completed=completed), self.isolated_raid(complete=completed):
+                before, after = {"label": "before"}, {"label": "after"}
+                with patch("home_loot.runtime_snapshot", side_effect=[before, after]) as observe, \
+                        patch("home_loot.runtime_credit_record") as credit:
+                    if completed:
+                        self.assertTrue(self.raid.run_home_base())
+                        credit.assert_called_once_with(before, after)
+                        self.assertEqual(observe.call_count, 2)
+                    else:
+                        with self.assertRaises(AutomationFailure):
+                            self.raid.run_home_base()
+                        self.assertEqual(observe.call_count, 1)
+                        credit.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 # Recognition/state tests mock OCR and all device input; no OCR model or GPU is needed.
 adbutils
 apscheduler
+flask
 loguru
 numpy
 opencv-python

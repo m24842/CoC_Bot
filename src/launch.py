@@ -105,6 +105,11 @@ def gui_launch(args):
         waiting.discard(instance_id)
         logger.error(f"Automation for {instance_id} stopped for manual review: {reason}")
         show_status(instance_id, "safety_stop")
+        try:
+            requests.post(f"{api}/instances/{instance_id}/activity",
+                          json={"task": "Stopped for review", "pause_reason": reason}, timeout=2)
+        except requests.RequestException:
+            pass
     
     sleep_proc = None
     if DISABLE_DEVICE_SLEEP:

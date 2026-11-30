@@ -36,6 +36,11 @@ class FreshHomeConfirmationTests(unittest.TestCase):
             stack.enter_context(patch.object(utils, "ADB_Manager",
                                              SimpleNamespace(adbutils_device=device)))
             stack.enter_context(patch.object(utils.Frame_Handler, "cached_frame", cached))
+            # These tests isolate freshness. The real dialog/currency/price
+            # verifier is exercised by test_strict_upgrade_confirmation.
+            stack.enter_context(patch.object(self.upgrader, "_payment_confirm_location",
+                side_effect=lambda frame, name, currencies: utils.Frame_Handler.locate(
+                    self.upgrader.assets["confirm"], frame=frame, grayscale=False, thresh=.85)))
             click = stack.enter_context(patch.object(utils.Input_Handler, "click"))
             yield capture, click
 

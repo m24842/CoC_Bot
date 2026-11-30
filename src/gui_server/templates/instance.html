@@ -5,6 +5,14 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        #activity { color: var(--text); text-align: left; border: 1px solid var(--shadow); border-radius: 10px; padding: 12px; margin: 18px 0; }
+        #activity h2 { margin: 0 0 10px; font-size: 1.15em; }
+        #activity dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0; font-size: .95em; }
+        #activity dt { font-weight: bold; }
+        #activity dd { margin: 0; overflow-wrap: anywhere; }
+        #activity small { display: block; margin-top: 10px; opacity: .8; }
+    </style>
 </head>
 <body>
     <div id="home">
@@ -45,6 +53,19 @@
                 <strong class="themed_text" id="run_status" style="font-size:1em; padding:0;"></strong>
             </div>
 
+            <section id="activity" aria-label="Activity" aria-live="polite">
+                <h2>Activity</h2>
+                <dl>
+                    <dt>Account</dt><dd id="activity_account">Not yet verified</dd>
+                    <dt>Task</dt><dd id="activity_task">Waiting for the first check</dd>
+                    <dt>Last upgrade</dt><dd id="activity_upgrade">No upgrade confirmed yet</dd>
+                    <dt>Stored gains</dt><dd id="activity_loot">Unverified</dd>
+                    <dt>Pause</dt><dd id="activity_pause">None reported</dd>
+                </dl>
+                <small>Only verified storage changes are counted, separately for each account and village.</small>
+                <small id="activity_updated">Waiting for activity</small>
+            </section>
+
             <form method="POST" class="stacked-buttons">
                 <button type="submit" name="time" value="5">5 min</button>
                 <button type="submit" name="time" value="15">15 min</button>
@@ -76,13 +97,14 @@
     </div>
 
     <script>
-        let id = "{{ id }}";
+        let id = {{ id | tojson }};
         let start = Date.now();
         let current_time = {{ current_time }};
         let end_time = {{ end_time }};
         let run_status = {{ run_status | tojson }};
         let exclusions = {{ exclusions | tojson }};
-        const web_app_url = "{{ web_app_url }}";
+        let activity = {{ activity | tojson }};
+        const web_app_url = {{ web_app_url | tojson }};
         const time_labels = ['d', 'h', 'm', 's'];
 
         const exclusion_options = new Map()
@@ -167,6 +189,40 @@
             }
         }
 
+        function renderActivity(available = true) {
+            document.getElementById('activity_account').textContent = activity.account || 'Not yet verified';
+            document.getElementById('activity_task').textContent = activity.task || 'Waiting for the first check';
+            const upgrade = activity.last_upgrade;
+            document.getElementById('activity_upgrade').textContent = upgrade
+                ? `${upgrade.name} (${upgrade.village}) · ${new Date(upgrade.confirmed_at * 1000).toLocaleString()}`
+                : 'No upgrade confirmed yet';
+            const loot = activity.loot || {};
+            const totals = loot.totals || {};
+            const resources = [['gold', 'Gold'], ['elixir', 'Elixir'], ['dark_elixir', 'Dark Elixir']];
+            const gains = ['Home', 'Builder'].flatMap(village => resources
+                .filter(([key]) => Number.isSafeInteger((totals[village] || {})[key]))
+                .map(([key, label]) => `${village} ${label} +${totals[village][key].toLocaleString()}`));
+            document.getElementById('activity_loot').textContent = gains.length
+                ? `${loot.status === 'unverified' ? `Latest ${loot.village || ''} reading unverified; confirmed earlier: ` : ''}${gains.join(', ')}`
+                : 'Unverified';
+            document.getElementById('activity_pause').textContent = activity.pause_reason || 'None reported';
+            document.getElementById('activity_updated').textContent = !available
+                ? 'Activity unavailable; showing the last received update'
+                : activity.updated_at ? `Updated ${new Date(activity.updated_at * 1000).toLocaleString()}` : 'Waiting for activity';
+        }
+
+        async function fetchActivity() {
+            try {
+                // Activity stays on this local desktop, even with a remote web app configured.
+                const response = await fetch(`/instances/${encodeURIComponent(id)}/activity`);
+                if (!response.ok) throw new Error('Activity unavailable');
+                activity = await response.json();
+                renderActivity();
+            } catch (error) {
+                renderActivity(false);
+            }
+        }
+
         async function setEndTime(minutes) {
             try {
                 const url = web_app_url ? `${web_app_url}/instances/${id}/end_time` : `/instances/${id}/end_time`;
@@ -238,6 +294,7 @@
             if (!id) return;
             fetchEndTime();
             fetchStatus();
+            fetchActivity();
             // fetchNotifications();
             fetchExclusions();
         }
@@ -413,6 +470,7 @@
         }
 
         initExclusions();
+        renderActivity();
         updateAll();
 
         window.addEventListener(

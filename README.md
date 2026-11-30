@@ -126,6 +126,27 @@ Set `PERMANENT_HOME_BUILDERS` to the account's regular builder count, excluding 
 temporary Goblin Builder. Resource checks require the matching village HUD; an
 unrecognized resource display does not count as full.
 
+When every configured account has verified full stores and no available enabled
+builder/research work, `SMART_IDLE_CHECK_INTERVAL` increases the interval to 15
+minutes by default (0 disables it, with a maximum of 60 minutes). Unknown reads,
+available work, incomplete account rounds, or changed task settings keep normal
+checking. Idle waits keep the watchdog alive, notice task changes within ten
+seconds, and still wake for a temporary attack-mode plan's restore deadline.
+
+Normal upgrade confirmations now require a confident, distinct upgrade name,
+the expected item, an enabled regular payment button, a readable positive price,
+and an allowed currency. Gem buttons and magic-item alternatives are rejected.
+Unsupported dialog layouts are skipped rather than accepted from button color.
+The separately guarded Gold-only wall path is retained.
+
+### Activity Panel
+The desktop control page shows the verified account, current task, last confirmed
+upgrade, stored resource gains, and pause reason. Gains are session totals kept
+separately for each account and for Home and Builder currencies. Only verified
+balance changes are counted; capped storage, changed gems, or uncertain readings
+are shown as unverified. These values are not gross raid rewards or lifetime
+statistics. Activity remains on the local desktop control server.
+
 ### Manual Review Stops
 Three consecutive failed task rounds, worker crashes, or recovery requests stop
 automation for that emulator instance. The counter resets after a completed task
@@ -133,8 +154,13 @@ round, but a latched stop persists across worker and launcher restarts. Failure
 backoff cannot be shortened by a temporary attack-mode timer.
 
 Startup observes unknown screens without generic Continue, update, or corner
-clicks. If a known village or supported popup cannot be verified before the
-startup timeout, the game stays open and automation stops for manual review.
+clicks. A recognized loading screen can wait up to 120 seconds beyond the normal
+startup timeout. An exact native Connection lost dialog gets at most two targeted
+Try Again clicks, eight seconds apart, after fresh dialog and Stop checks. One
+budget covers preflight and subsequent startup retries; known connection/loading
+failures count toward the persistent failure limit. Unknown or account notices
+remain subject to manual review. If a known village or supported popup cannot be
+verified before its bounded timeout, the game stays open for inspection.
 This also means game updates and unsupported dialogs require manual handling.
 Failed raid searches and unverified recovery count as failures, rather than
 silently completing a task round.

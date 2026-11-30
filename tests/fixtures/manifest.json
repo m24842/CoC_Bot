@@ -1,6 +1,16 @@
 {
   "description": "Real rendered UI pixels, retained only in the recognition regions exercised by tests. All other pixels are black. No complete village layouts or player-name HUDs are included.",
   "fixtures": {
+    "research-elixir-confirm.png": {
+      "shape": [1080, 1920, 3],
+      "retained_regions_xyxy": [[175, 30, 1755, 140], [899, 875, 1180, 1014], [1190, 875, 1505, 1014]],
+      "sha256": "197fdfe13c4f5ecfef607cc8ba2c56f65c4563b02fe42c9627d2702715a092c3"
+    },
+    "startup-recovery/loading-screen.png": {
+      "shape": [1080, 1920, 3],
+      "retained_regions_xyxy": [[1245, 112, 1610, 220], [878, 897, 1046, 935]],
+      "sha256": "c0dcb0302cf91aa6e4d49069caa42eb0be21ece62e65ed487afe864b54a1a29a"
+    },
     "20261115-072911-league-placement.png": {
       "shape": [
         1080,

@@ -12,6 +12,7 @@ sys.path.append(str(path))
 import os
 import time
 from flask import Flask, render_template, jsonify, abort, request
+from activity_status import ActivityState, StaleAccountError
 try:
     from configs import *
 except:
@@ -25,6 +26,7 @@ class Instance:
         self.id = id if id is not None else ""
         self.run_status = ""
         self.end_time = 0
+        self.activity = ActivityState()
         task_settings = {
             "heroes": not UPGRADE_HEROES,
             "home_base": not UPGRADE_HOME_BASE,
@@ -60,6 +62,7 @@ def handle_instance(id):
         current_time=time.time(),
         run_status=instance.run_status,
         exclusions=list(instance.exclusions),
+        activity=instance.activity.snapshot(),
     )
 
 @app.route("/instance_action", methods=["POST"])
@@ -108,6 +111,19 @@ def handle_status(id):
         data = request.json
         instance.run_status = data.get("status", "")
     return {"status": instance.run_status}
+
+@app.route("/instances/<id>/activity", methods=["GET", "POST"])
+def handle_activity(id):
+    instance = instances.get(id)
+    if not instance: abort(404)
+    if request.method == "POST":
+        try:
+            return instance.activity.update(request.get_json(silent=True))
+        except StaleAccountError:
+            return {"error": "The reported event belongs to a different account"}, 409
+        except ValueError:
+            return {"error": "Invalid activity update"}, 400
+    return instance.activity.snapshot()
 
 @app.route("/instances/<id>/exclude", methods=["GET", "POST"])
 def handle_exclude(id):

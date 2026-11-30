@@ -76,7 +76,7 @@ def tick(plan_path=None):
     return plan["status"]
 
 
-def next_delay(default, plan_path=None):
+def next_delay(default, plan_path=None, *, idle=False):
     """Keep farming between account rounds until the temporary mode expires."""
     plan_path = _plan_path(plan_path)
     if not Path(plan_path).is_file():
@@ -85,4 +85,6 @@ def next_delay(default, plan_path=None):
     if plan.get("status") in TERMINAL:
         return default
     remaining = plan["deadline"] - time.time()
+    if idle:
+        return min(default, max(1, remaining))
     return min(default, 5, max(1, remaining))

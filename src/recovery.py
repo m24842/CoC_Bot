@@ -53,6 +53,12 @@ def active_home_builders():
     return profile.permanent_home_builders if profile is not None else getattr(configs, "PERMANENT_HOME_BUILDERS", 5)
 
 
+def active_village_name():
+    """Return the verified pass's display name, never guess outside its context."""
+    profile = _active_village.get()
+    return (profile.name or "Current village") if profile is not None else None
+
+
 def verify_village(frame=None, *, dimmed=False, expected_name=None):
     """Check the name and village HUD in one fresh RGB game screenshot.
 
