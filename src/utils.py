@@ -195,10 +195,14 @@ def online(timeout=1):
 def running():
     import requests
     
-    if WEB_APP_URL == "": return True
+    url = WEB_APP_URL
+    if not url and (gui_port := TEMP_CACHE.get("gui_port")) is not None:
+        url = f"http://127.0.0.1:{gui_port}"
+    if not url:
+        return True
     try:
         response = requests.get(
-            f"{WEB_APP_URL}/instances/{INSTANCE_ID}/running",
+            f"{url}/instances/{INSTANCE_ID}/running",
             timeout=(1, 2)
         )
         if response.status_code == 200:
@@ -266,12 +270,11 @@ def get_vocab():
 
     try:
         repo = g.get_repo("ClashKingInc/ClashKingAssets")
+        branch = repo.get_branch(repo.default_branch)
+        tree = repo.get_git_tree(branch.commit.sha, recursive=True)
     except (KeyboardInterrupt, SystemExit): raise
     except:
         return Cache_Manager.get("vocab", {})
-
-    branch = repo.get_branch(repo.default_branch)
-    tree = repo.get_git_tree(branch.commit.sha, recursive=True)
 
     file_structure = [element.path for element in tree.tree]
 
@@ -289,8 +292,11 @@ def get_vocab():
     
     return data
 
+def get_cached_vocab():
+    return Cache_Manager.get("vocab") or get_vocab()
+
 def get_vocab_in_categories(categories):
-    vocab = Cache_Manager.get("vocab", get_vocab())
+    vocab = get_cached_vocab()
     if isinstance(categories, str):
         categories = [categories]
     out = []
@@ -476,71 +482,318 @@ def extend_pythonanywhere_hosting(username, password):
     )
     assert res.url == webapps_url
 
-def in_home_base():
+def _resource_icon_colors_match(frame, bounds, colors):
+    """Recognize the upstream HUD palette without capturing a different frame."""
     import numpy as np
 
-    # First check for resource colors
-    section = Frame_Handler.get_frame_section(0.95, 0.02, 1.0, 0.3, grayscale=False)
-    resource_sections = [
-        Frame_Handler.crop(section, 0.0, 0.25*i, 1.0, 0.25*(i+1)) for i in range(4)
-    ]
-    target_colors = [
-        (255, 242, 85), # gold
-        (255, 73, 255), # elixir
-        (63, 48, 66), # dark elixir
-        (211, 236, 116), # gems
-    ]
-    found_all = True
-    for sec, color in zip(resource_sections, target_colors):
-        diff = abs(sec.astype(int) - np.array(color).reshape((1, 1, 3))).sum(2)
-        if min(diff.flatten()) > 10:
-            found_all = False
-            break
-    if found_all: return True
+    if (not isinstance(frame, np.ndarray) or frame.ndim != 3
+            or frame.shape[2] != 3 or frame.dtype != np.uint8):
+        return False
+    section = Frame_Handler.crop(frame, *bounds)
+    if not section.size:
+        return False
+    for index, color in enumerate(colors):
+        icon = Frame_Handler.crop(section, 0, index / len(colors), 1,
+                                  (index + 1) / len(colors))
+        if not icon.size:
+            return False
+        difference = np.abs(icon.astype(np.int16) - np.asarray(color)).sum(axis=2)
+        # A few matching pixels reject isolated noise while preserving the
+        # newest icon colours, which can differ from the stored template.
+        if np.count_nonzero(difference <= 10) < 3:
+            return False
+    return True
 
-    # Fallback to gold template matching
+
+def _village_gems_hud_visible(frame, row):
+    """Require the own-village Gems controls, which battle screens omit."""
+    import numpy as np
+
+    if (not isinstance(frame, np.ndarray) or frame.shape != (1080, 1920, 3)
+            or frame.dtype != np.uint8):
+        return False
+    samples = (
+        (row, 1615, (255, 255, 255)),
+        (row, 1605, (255, 255, 255)),
+        (row - 10, 1615, (235, 235, 235)),
+        (row - 17, 1600, (85, 224, 52)),
+        (row, 1860, (209, 236, 121)),
+        (row - 13, 1860, (152, 205, 65)),
+    )
+    return all(np.max(np.abs(frame[y, x].astype(np.int16) - color)) <= 5
+               for y, x, color in samples)
+
+
+def in_home_base(frame=None):
+    if frame is None:
+        frame = Frame_Handler.get_frame(grayscale=False)
+    if not _village_gems_hud_visible(frame, 280):
+        return False
+    if _resource_icon_colors_match(frame, (0.95, 0.02, 1.0, 0.3), (
+        (255, 242, 85),  # Gold
+        (255, 73, 255),  # Elixir
+        (63, 48, 66),    # Dark Elixir
+        (211, 236, 116), # Gems
+    )):
+        return True
+    resource_hud = Frame_Handler.crop(frame, 0.5, 0, 1, 0.13)
+    # The coin's outer edge blends differently over open menus.
+    gold_icon = Asset_Manager.upgrader_assets["home_gold"][8:-8, 8:-8]
     return Frame_Handler.locate(
-        Asset_Manager.upgrader_assets["home_gold"],
-        grayscale=False,
-        prefilter=True,
-        thresh=0.85
+        gold_icon,
+        frame=resource_hud,
+        grayscale=True,
+        thresh=0.88
     ) != (None, None)
 
 def to_home_base(ref_cache=False):
-    import cv2, time, numpy as np
-    
-    if ref_cache and TEMP_CACHE.get("location") == "home_base": return
-    
-    TEMP_CACHE["location"] = "home_base"
-    
-    if in_home_base(): return
-    
-    Input_Handler.zoom(dir="out")
-    for _ in range(3):
-        Input_Handler.swipe_down(duration=0)
-    for _ in range(3):
-        Input_Handler.swipe_left(duration=0)
-    
-    scale_templates = []
-    for scale in np.arange(0.43, 0.47, 0.01):
-        scale_templates.append(cv2.resize(Asset_Manager.misc_assets["boat_icon"], None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST))
-    
-    for _ in range(5):
-        xys = Frame_Handler.batch_locate(scale_templates, grayscale=True, thresh=0.7, ref="cc")
-        for x, y in xys:
-            if x is None or y is None: continue
-            Input_Handler.click(x, y)
-            time.sleep(2)
-            return
+    import cv2, time
+    from game_popups import dismiss_delivered_temporary_reward, dismiss_treasure_hunt_chest
 
-def start_coc(timeout=60, detailed=False):
+    def save_navigation_frame(frame, filename):
+        try:
+            if frame is not None:
+                Frame_Handler.save_frame(frame, filename)
+        except Exception as error:
+            logger.warning(f"Could not save navigation diagnostic {filename}: {error}")
+
+    # A previous request is not evidence that the boat actually changed villages.
+    TEMP_CACHE.pop("location", None)
+    if in_home_base():
+        TEMP_CACHE["location"] = "home_base"
+        return True
+    if not in_builder_base():
+        frame = Frame_Handler.get_frame(grayscale=False)
+        if dismiss_treasure_hunt_chest(frame) or dismiss_delivered_temporary_reward(frame):
+            return to_home_base(ref_cache=ref_cache)
+        save_navigation_frame(getattr(Frame_Handler, "cached_frame", None), "navigation_home_failed.png")
+        raise RuntimeError("Cannot navigate Home: current village is unrecognized")
+
+    boat = Asset_Manager.misc_assets["boat_icon"]
+    scale_templates = []
+    smooth_templates = []
+    for size in range(35, 101):
+        scale = size / 100
+        scale_templates.append(cv2.resize(boat, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST))
+        smooth_templates.append(cv2.resize(boat, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA))
+
+    for attempt in range(7):
+        if attempt in (1, 2):
+            Input_Handler.zoom(dir="out")
+        elif attempt > 2:
+            Input_Handler.swipe_down(y1=0.3, y2=0.7, x=0.5, duration=350, inter_points=8)
+            Input_Handler.swipe_left(x1=0.7, x2=0.3, y=0.5, duration=350, inter_points=8)
+        if attempt:
+            time.sleep(0.3)
+        if in_home_base():
+            TEMP_CACHE["location"] = "home_base"
+            return True
+        if not in_builder_base():
+            save_navigation_frame(getattr(Frame_Handler, "cached_frame", None), "navigation_home_failed.png")
+            raise RuntimeError("Cannot navigate Home: lost the Builder Base village view")
+
+        frame = Frame_Handler.get_frame(grayscale=False)
+        if attempt in (1, 2):
+            save_navigation_frame(frame, f"navigation_home_after_zoom_{attempt}.png")
+        elif attempt > 2:
+            save_navigation_frame(frame, "navigation_home_after_pan.png")
+        # Builder Base's boat is on the eastern shoreline, away from HUD buttons.
+        bounds = (0.35, 0.18, 0.90, 0.89)
+        shoreline = Frame_Handler.crop(frame, *bounds)
+        best = (None, None, 0)
+        # Area resampling also matches the smoother edges seen on some Builder boat icons.
+        for templates in (scale_templates, smooth_templates):
+            for template in templates:
+                match = Frame_Handler.locate(template, frame=shoreline, grayscale=True, thresh=0.88, return_confidence=True)
+                if match[0] is not None and match[2] > best[2]:
+                    best = match
+            if best[0] is not None:
+                break
+        if best[0] is not None:
+            x = bounds[0] + best[0] * (bounds[2] - bounds[0])
+            y = bounds[1] + best[1] * (bounds[3] - bounds[1])
+            logger.info(f"Taking the boat Home (confidence {best[2]:.3f})")
+            Input_Handler.click(x, y)
+            for _ in range(10):
+                time.sleep(0.5)
+                if in_home_base():
+                    TEMP_CACHE["location"] = "home_base"
+                    return True
+            save_navigation_frame(getattr(Frame_Handler, "cached_frame", frame), "navigation_home_failed.png")
+            raise RuntimeError("Boat clicked, but Home village was not confirmed; stopping navigation")
+    save_navigation_frame(frame, "navigation_home_failed.png")
+    raise RuntimeError("No confident boat match from Builder Base; stopping navigation")
+
+def _daily_reward_overlay(frame):
+    """Recognize the login calendar from its title and footer."""
+    import cv2, re
+
+    def matches_text(name, bounds):
+        template = Asset_Manager.misc_assets.get(name)
+        if template is None:
+            return False
+        section = Frame_Handler.crop(frame, *bounds)
+        # Match bright text without the changing village scenery behind it.
+        bright_template = cv2.inRange(template, (220, 220, 220), (255, 255, 255))
+        bright_section = cv2.inRange(section, (220, 220, 220), (255, 255, 255))
+        return Frame_Handler.locate(bright_template, bright_section, thresh=0.95) != (None, None)
+
+    if (
+        matches_text("daily_reward_title", (0.36, 0.11, 0.62, 0.20))
+        and matches_text("daily_reward_footer", (0.29, 0.865, 0.60, 0.94))
+    ):
+        return True
+
+    def text_in(bounds):
+        section = Frame_Handler.crop(frame, *bounds)
+        return re.sub(r"[^a-z]", "", "".join(OCR_Handler.local_ocr(section)).lower())
+
+    return (
+        text_in((0.20, 0.08, 0.80, 0.22)) == "dailyreward"
+        and text_in((0.15, 0.85, 0.85, 0.93)) == "logindailytocollectrewards"
+    )
+
+
+def _daily_reward_claim(frame):
+    """Return one green calendar button labelled only Claim, never a price."""
+    import cv2, re, numpy as np
+
+    height, width = frame.shape[:2]
+    # Calendar cards only; exclude the title, close control, and footer.
+    x1, y1, x2, y2 = 0.105, 0.24, 0.88, 0.84
+    section = Frame_Handler.crop(frame, x1, y1, x2, y2)
+
+    def green_pixels(image):
+        red, green, blue = image.astype(np.int16).transpose(2, 0, 1)
+        return ((green > 100) & (green - red > 25) & (green - blue > 25)).astype(np.uint8) * 255
+
+    def button_content(image):
+        # Remove the rounded border and subtract the green gradient per row.
+        # Keep all lettering and icons, including an unexpected price.
+        interior = image[12:-12, 24:-24].astype(np.int16)
+        background = np.median(interior, axis=1)
+        mask = (np.abs(interior - background[:, None]).max(axis=2) > 28).astype(np.uint8)
+        rows, columns = np.where(mask)
+        if not len(rows):
+            return None
+        left, right = columns.min(), columns.max() + 1
+        top, bottom = rows.min(), rows.max() + 1
+        center = (left + right) / 2
+        if abs(center - interior.shape[1] / 2) > image.shape[1] * 0.05:
+            return None
+        return mask[top:bottom, left:right]
+
+    def matches_button_content(reference, surface):
+        expected, actual = button_content(reference), button_content(surface)
+        if expected is None or actual is None or expected.shape != actual.shape:
+            return False
+        overlap = np.logical_and(expected, actual).sum()
+        combined = np.logical_or(expected, actual).sum()
+        return overlap / combined >= 0.99
+
+    green = green_pixels(section)
+    green = cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((5, 11), np.uint8))
+    contours, _ = cv2.findContours(green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    candidates = []
+    for contour in contours:
+        x, y, w, h = cv2.boundingRect(contour)
+        if not (0.08 <= w / width <= 0.18 and 0.04 <= h / height <= 0.11
+                and 1.5 <= w / h <= 4.5):
+            continue
+        if cv2.contourArea(contour) / (w * h) < 0.5:
+            continue
+        button = section[max(0, y - 3):y + h + 3, max(0, x - 3):x + w + 3]
+        words = " ".join(OCR_Handler.local_ocr(button)).strip()
+        # Extra words, digits, or currency signs reject the entire button.
+        claim = re.fullmatch(r"claim", words, flags=re.IGNORECASE) is not None
+        if not claim and re.fullmatch(r"[A-Za-z]*", words):
+            # Match all button content after normalizing the background, so
+            # different calendar slots can shift or shade the same Claim label.
+            surface = section[y:y + h, x:x + w]
+            for name in ("daily_reward_claim", "daily_reward_claim_day4"):
+                template = Asset_Manager.misc_assets.get(name)
+                if template is None or template.shape[0] != h or abs(template.shape[1] - w) > 1:
+                    continue
+                if matches_button_content(template, surface):
+                    claim = True
+                    break
+        if claim:
+            candidates.append((x1 + (x + w / 2) / width, y1 + (y + h / 2) / height))
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def dismiss_daily_reward(frame=None):
+    """Claim the free login reward if available, then close its calendar."""
     import time
+    from game_popups import daily_reward_close_position
+
+    if frame is None:
+        frame = Frame_Handler.get_frame(grayscale=False)
+    if not _daily_reward_overlay(frame):
+        return False
+    Frame_Handler.save_frame(frame, "daily_reward_before.png")
+    claim = _daily_reward_claim(frame)
+    if claim is not None:
+        logger.info("Claiming the unpriced Daily Reward login gift")
+        Input_Handler.click(*claim)
+        # Never repeat the claim or confirm a storage/overflow/purchase dialog.
+        for _ in range(3):
+            time.sleep(1)
+            frame = Frame_Handler.get_frame(grayscale=False)
+            if not _daily_reward_overlay(frame):
+                Frame_Handler.save_frame(frame, "daily_reward_unrecognized.png")
+                raise RuntimeError("Unexpected screen after Daily Reward claim; stopping")
+            if _daily_reward_claim(frame) is None:
+                break
+        else:
+            raise RuntimeError("Daily Reward Claim button did not clear; stopping")
+        Frame_Handler.save_frame(frame, "daily_reward_claimed.png")
+
+    close = daily_reward_close_position(frame)
+    if close is None:
+        raise RuntimeError("Daily Reward calendar has no verified red close button; stopping")
+    Input_Handler.click(*close)
+    time.sleep(0.5)
+    if _daily_reward_overlay(Frame_Handler.get_frame(grayscale=False)):
+        raise RuntimeError("Daily Reward calendar did not close; stopping")
+    logger.info("Daily Reward calendar cleared")
+    return True
+
+
+def _collapse_android_statusbar():
+    """Dismiss Android notifications without sending Back to the game."""
+    from adbutils.errors import AdbError
+
+    try:
+        ADB_Manager.adbutils_device.shell("cmd statusbar collapse")
+    except (AdbError, OSError) as error:
+        logger.warning(f"Could not collapse Android notification panel: {error}")
+
+
+def start_coc(timeout=60, detailed=False, *, startup_profiles=None):
+    import time
+    from game_popups import dismiss_delivered_temporary_reward, dismiss_league_placement, dismiss_treasure_hunt_chest
+    from recovery import identify_village, verify_village
+
+    def startup_verified(frame, *, dimmed=False):
+        if startup_profiles is not None:
+            return identify_village(startup_profiles, frame, dimmed=dimmed) is not None
+        return verify_village(frame, dimmed=dimmed)
     
     try:
         Emulator_Manager.wake()
         if not running():
             if not detailed: return False
             else: return False, "paused"
+        if getattr(configs, "KEEP_GAME_OPEN_ON_IDLE", False):
+            _collapse_android_statusbar()
+            frame = Frame_Handler.get_frame(grayscale=False)
+            home = in_home_base(frame)
+            builder = not home and in_builder_base(frame)
+            if (home or builder) and startup_verified(frame):
+                TEMP_CACHE["location"] = "home_base" if home else "builder_base"
+                logger.info("CoC already open; continuing the verified village")
+                return (True, "running") if detailed else True
         to_system_home()
         logger.info("Starting CoC...")
 
@@ -555,13 +808,34 @@ def start_coc(timeout=60, detailed=False):
 
             ADB_Manager.adbutils_device.shell(f"am start {'-S' if i==0 else ''} -W -n com.supercell.clashofclans/com.supercell.titan.GameApp")
             Input_Handler.click_exit(x=0.99, y=0.01, n=4, delay=0.1)
+            _collapse_android_statusbar()
             
-            Frame_Handler.get_frame()
+            frame = Frame_Handler.get_frame(grayscale=False)
+            if dismiss_league_placement(frame):
+                frame = Frame_Handler.get_frame(grayscale=False)
+            if dismiss_treasure_hunt_chest(frame):
+                i += 1
+                continue
+            if dismiss_delivered_temporary_reward(frame):
+                i += 1
+                continue
+            reward_open = _daily_reward_overlay(frame)
+            if reward_open:
+                if not startup_verified(frame, dimmed=True):
+                    return (False, "account_check") if detailed else False
+                if dismiss_daily_reward(frame):
+                    i += 1
+                    continue
+
+            home = in_home_base(frame)
+            builder = not home and in_builder_base(frame)
+            if (home or builder) and not startup_verified(frame):
+                return (False, "account_check") if detailed else False
             
-            if in_home_base():
+            if home:
                 TEMP_CACHE["location"] = "home_base"
                 break
-            elif in_builder_base():
+            elif builder:
                 TEMP_CACHE["location"] = "builder_base"
                 break
 
@@ -574,6 +848,10 @@ def start_coc(timeout=60, detailed=False):
             
             i += 1
         if time.time() - start > timeout:
+            try:
+                Frame_Handler.screenshot("startup_blocked.png")
+            except Exception as error:
+                logger.warning(f"Could not save the blocked startup screen: {error}")
             stop_coc(sleep=configs.SUSPEND_EMULATOR_ON_IDLE)
             raise Exception("Failed to start CoC")
         logger.info("CoC started")
@@ -617,64 +895,99 @@ def update_coc(timeout=10, from_in_game=False):
         pass
     if not from_in_game: to_system_home()
 
-def in_builder_base():
-    import numpy as np
-    
-    # First check for resource colors
-    section = Frame_Handler.get_frame_section(0.95, 0.02, 1.0, 0.225, grayscale=False)
-    resource_sections = [
-        Frame_Handler.crop(section, 0.0, 0.33*i, 1.0, 0.33*(i+1)) for i in range(3)
-    ]
-    target_colors = [
-        (255, 255, 87), # gold
-        (158, 49, 255), # elixir
-        (211, 236, 116), # gems
-    ]
-    found_all = True
-    for sec, color in zip(resource_sections, target_colors):
-        diff = abs(sec.astype(int) - np.array(color).reshape((1, 1, 3))).sum(2).flatten()
-        if min(diff) > 10:
-            found_all = False
-            break
-    if found_all: return True
-
-    # Fallback to gold template matching
+def in_builder_base(frame=None):
+    if frame is None:
+        frame = Frame_Handler.get_frame(grayscale=False)
+    if not _village_gems_hud_visible(frame, 205):
+        return False
+    if _resource_icon_colors_match(frame, (0.95, 0.02, 1.0, 0.225), (
+        (255, 255, 87),  # Gold
+        (158, 49, 255),  # Elixir
+        (211, 236, 116), # Gems
+    )):
+        return True
+    resource_hud = Frame_Handler.crop(frame, 0.5, 0, 1, 0.13)
     return Frame_Handler.locate(
         Asset_Manager.upgrader_assets["builder_gold"],
-        grayscale=False,
-        prefilter=True,
-        thresh=0.85
+        frame=resource_hud,
+        grayscale=True,
+        thresh=0.88
     ) != (None, None)
 
 def to_builder_base(ref_cache=False):
-    import cv2, time, numpy as np
-    
-    if ref_cache and TEMP_CACHE.get("location") == "builder_base": return
-    
-    TEMP_CACHE["location"] = "builder_base"
-    
-    if in_builder_base(): return
-    
-    for _ in range(3):
-        Input_Handler.zoom(dir="in")
-    for _ in range(2):
-        Input_Handler.zoom(dir="out", percent=0.75)
-    for _ in range(3):
-        Input_Handler.swipe_right()
-        Input_Handler.swipe_up()
-    
-    scale_templates = []
-    for scale in np.arange(0.43, 0.47, 0.01):
-        scale_templates.append(cv2.resize(Asset_Manager.misc_assets["boat_icon"], None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST))
+    import cv2, time
+    from game_popups import dismiss_delivered_temporary_reward, dismiss_treasure_hunt_chest
 
-    for _ in range(5):
-        xys = Frame_Handler.batch_locate(scale_templates, grayscale=True, thresh=0.7, ref="cc")
-        for x, y in xys:
-            if x is None or y is None: continue
+    def save_navigation_frame(frame, filename):
+        try:
+            if frame is not None:
+                Frame_Handler.save_frame(frame, filename)
+        except Exception as error:
+            logger.warning(f"Could not save navigation diagnostic {filename}: {error}")
+
+    TEMP_CACHE.pop("location", None)
+    deadline = time.monotonic() + 15
+    while True:
+        frame = Frame_Handler.get_frame(grayscale=False)
+        if in_builder_base(frame):
+            TEMP_CACHE["location"] = "builder_base"
+            return True
+        if in_home_base(frame):
+            break
+        if time.monotonic() >= deadline:
+            save_navigation_frame(frame, "navigation_builder_failed.png")
+            raise RuntimeError("Cannot navigate Builder Base: current village is unrecognized")
+        if not dismiss_treasure_hunt_chest(frame):
+            dismiss_delivered_temporary_reward(frame)
+        time.sleep(0.5)
+
+    boat = Asset_Manager.misc_assets["boat_icon"]
+    scale_templates = []
+    for size in range(35, 101):
+        scale = size / 100
+        for interpolation in (cv2.INTER_NEAREST, cv2.INTER_AREA):
+            scale_templates.append(cv2.resize(boat, None, fx=scale, fy=scale, interpolation=interpolation))
+
+    # Search before moving the camera, and search again after every bounded pan.
+    for attempt in range(6):
+        if attempt == 1:
+            Input_Handler.zoom(dir="out")
+        elif attempt > 1:
+            Input_Handler.swipe_right(x1=0.3, x2=0.7, y=0.5, duration=350, inter_points=8)
+            Input_Handler.swipe_up(y1=0.7, y2=0.3, x=0.5, duration=350, inter_points=8)
+        if attempt:
+            time.sleep(0.3)
+        frame = Frame_Handler.get_frame(grayscale=False)
+        if in_builder_base(frame):
+            TEMP_CACHE["location"] = "builder_base"
+            return True
+        if not in_home_base(frame):
+            save_navigation_frame(frame, "navigation_builder_failed.png")
+            raise RuntimeError("Cannot navigate Builder Base: lost the Home village view")
+
+        if attempt > 1:
+            save_navigation_frame(frame, "navigation_builder_after_pan.png")
+        bounds = (0.10, 0.18, 0.60, 0.89)
+        shoreline = Frame_Handler.crop(frame, *bounds)
+        best = (None, None, 0)
+        for template in scale_templates:
+            match = Frame_Handler.locate(template, frame=shoreline, grayscale=True, thresh=0.88, return_confidence=True)
+            if match[0] is not None and match[2] > best[2]:
+                best = match
+        if best[0] is not None:
+            x = bounds[0] + best[0] * (bounds[2] - bounds[0])
+            y = bounds[1] + best[1] * (bounds[3] - bounds[1])
+            logger.info(f"Taking the boat to Builder Base (confidence {best[2]:.3f})")
             Input_Handler.click(x, y)
-            time.sleep(2)
-            return
-        Input_Handler.swipe(x1=0.5, y1=0.5, x2=0.25, y2=0.75, hold_end_time=100)
+            for _ in range(10):
+                time.sleep(0.5)
+                if in_builder_base():
+                    TEMP_CACHE["location"] = "builder_base"
+                    return True
+            save_navigation_frame(getattr(Frame_Handler, "cached_frame", frame), "navigation_builder_failed.png")
+            raise RuntimeError("Boat clicked, but Builder Base was not confirmed; stopping navigation")
+    save_navigation_frame(frame, "navigation_builder_failed.png")
+    raise RuntimeError("No confident boat match from Home; stopping navigation")
 
 class classproperty:
     def __init__(self, func):
@@ -1383,11 +1696,13 @@ class ADB_Manager:
         from pyminitouch import MNTDevice
         
         if addr is None: addr = ADB_ADDRESS
-        if ADB_ABS_DIR != "": os.environ["PATH"] = ADB_ABS_DIR + os.pathsep + os.environ["PATH"]
+        path = os.environ.get("PATH", "")
+        if ADB_ABS_DIR and os.path.normcase(path.split(os.pathsep, 1)[0]) != os.path.normcase(ADB_ABS_DIR):
+            os.environ["PATH"] = ADB_ABS_DIR + os.pathsep + path
         adb_executable = shutil.which("adb")
         if sys.platform == "win32" and getattr(configs, "EMULATOR_TYPE", "bluestacks") == "bluestacks":
             bluestacks_adb = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "BlueStacks_nxt" / "HD-Adb.exe"
-            if bluestacks_adb.exists(): adb_executable = str(bluestacks_adb)
+            if bluestacks_adb.exists() and not ADB_ABS_DIR: adb_executable = str(bluestacks_adb)
         if adb_executable is None:
             raise FileNotFoundError("ADB executable not found. Set ADB_ABS_DIR to its directory.")
         os.environ["ADBUTILS_ADB_PATH"] = adb_executable
@@ -1395,11 +1710,20 @@ class ADB_Manager:
         pyminitouch.config.ADB_EXECUTOR = adb_executable
         import pyminitouch.connection
         pyminitouch.connection._ADB = adb_executable
+        background_kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        if sys.platform == "win32":
+            # pyminitouch's persistent ADB helper otherwise opens a console window.
+            def start_minitouch_background(server):
+                command = [pyminitouch.connection._ADB, "-s", server.device_id, "shell", "/data/local/tmp/minitouch"]
+                pyminitouch.connection.logger.info("start minitouch: {}".format(" ".join(command)))
+                server.mnt_process = subprocess.Popen(command, stdout=subprocess.DEVNULL, **background_kwargs)
+
+            pyminitouch.connection.MNTServer._start_mnt = start_minitouch_background
         # if cls.is_connected(): return
-        subprocess.run([adb_executable, "start-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([adb_executable, "start-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **background_kwargs)
         res = adbutils.adb.connect(addr)
         if "connected" not in res:
-            subprocess.run([adb_executable, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run([adb_executable, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **background_kwargs)
             raise Exception("Failed to connect to ADB.")
         devices = []
         try:
@@ -1410,7 +1734,7 @@ class ADB_Manager:
             Exit_Handler.register(d2.stop)
         except (KeyboardInterrupt, SystemExit): raise
         except:
-            subprocess.run([adb_executable, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run([adb_executable, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **background_kwargs)
             raise Exception("Failed to get ADB device.")
         cls._adbutils_device, cls._minitouch_device, cls._uiautomator_device = devices
     
@@ -1582,16 +1906,27 @@ class Input_Handler:
         start = [left_in, right_in] if dir=="in" else [left_out, right_out]
         end = [left_out, right_out] if dir=="in" else [left_in, right_in]
         
-        builder.down(0, *start[0], pressure=100)
-        builder.down(1, *start[1], pressure=100)
-        builder.publish(ADB_Manager.minitouch_device.connection)
-        builder.move(0, *end[0], pressure=100)
-        builder.move(1, *end[1], pressure=100)
-        builder.commit()
-        builder.publish(ADB_Manager.minitouch_device.connection)
-        builder.up(0)
-        builder.up(1)
-        builder.publish(ADB_Manager.minitouch_device.connection)
+        try:
+            builder.down(0, *start[0], pressure=100)
+            builder.down(1, *start[1], pressure=100)
+            builder.wait(80)
+            builder.publish(ADB_Manager.minitouch_device.connection)
+            # publish() commits automatically. Give Android intermediate motion
+            # samples instead of one instantaneous jump between pinch endpoints.
+            for step in range(1, 11):
+                fraction = step / 10
+                for pointer in (0, 1):
+                    x = round(start[pointer][0] + (end[pointer][0] - start[pointer][0]) * fraction)
+                    y = round(start[pointer][1] + (end[pointer][1] - start[pointer][1]) * fraction)
+                    builder.move(pointer, x, y, pressure=100)
+                builder.wait(40)
+                builder.publish(ADB_Manager.minitouch_device.connection)
+        finally:
+            release = CommandBuilder()
+            release.up(0)
+            release.up(1)
+            release.wait(40)
+            release.publish(ADB_Manager.minitouch_device.connection)
 
 class Frame_Handler:
     pool = None
@@ -1642,9 +1977,7 @@ class Frame_Handler:
         if use_cached and cls.cached_frame is not None:
             frame = cls.cached_frame.copy()
         else:
-            try: frame = ADB_Manager.adbutils_device_no_retry.framebuffer() # faster than screenshot but potentially unstable
-            except (KeyboardInterrupt, SystemExit): raise
-            except: frame = ADB_Manager.adbutils_device.screenshot()
+            frame = ADB_Manager.adbutils_device.screenshot()
             frame = np.array(frame)[..., :3]
             frame = cv2.resize(frame, WINDOW_DIMS, interpolation=cv2.INTER_NEAREST)
             cls.cached_frame = frame.copy()

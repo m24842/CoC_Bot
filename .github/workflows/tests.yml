@@ -1,0 +1,30 @@
+name: Regression tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install test dependencies
+        run: python -m pip install -r tests/requirements.txt
+      - name: Create default local configuration
+        shell: pwsh
+        run: Copy-Item src/configs.template.py src/configs.py
+      - name: Run offline recognition and state regressions
+        run: python -m unittest discover -s tests -v

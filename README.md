@@ -107,6 +107,56 @@
 
     * To run bots for multiple accounts just create additional instances with your emulator's multi-instance manager (ensuring instance names match bot instance IDs), set up the instance as usual, and append new instance names to `INSTANCE_IDS` in `configs.py`. Specify the instance to run using the `--id` flag (e.g. `python src/main.py --id main`).
 
+## Recovery and Resource Controls
+The bot recognizes additional startup overlays, reward screens, and blocked upgrade
+panels, and retries navigation from verified village screens. Siege machines and
+reinforcement stacks are recognized separately from ordinary troop slots.
+
+These optional settings are available in [configs.template.py](src/configs.template.py):
+
+| Setting | Behavior when enabled |
+| --- | --- |
+| `AUTO_RECOVER_BLUESTACKS` | On Windows, monitor and reopen the selected BlueStacks instance while its desktop bot is enabled. |
+| `KEEP_GAME_OPEN_ON_IDLE` | Leave the verified village open between task checks. |
+| `PAUSE_HOME_ATTACKS_WHEN_FULL` | Pause Home raids when Gold, Elixir, and Dark Elixir are all full; continue upgrades. |
+| `PAUSE_BUILDER_ATTACKS_WHEN_FULL` | Pause Builder raids when Builder Gold and Builder Elixir are both full; continue upgrades. |
+| `PRIORITIZE_HOME_WALLS_WHEN_GOLD_FULL` | Try an available Gold wall upgrade before other Home upgrades when Gold is full. |
+
+Set `PERMANENT_HOME_BUILDERS` to the account's regular builder count, excluding the
+temporary Goblin Builder. Resource checks require the matching village HUD; an
+unrecognized resource display does not count as full.
+
+## Saved Accounts in One Emulator
+`EXPECTED_VILLAGE = ""` and `SECONDARY_VILLAGE = ""` keep ordinary single-account
+operation. To verify an account by name, set `EXPECTED_VILLAGE` and provide your
+own `assets/misc/village_name_<lowercase name>.png`. Capture at the required
+1920 × 1080 resolution, crop tightly around the bright village-name text in the
+top-left HUD, convert to grayscale, and threshold at 189 to make a black-and-white
+template. Match the filename to the configured name using Python's `str.casefold()`.
+
+To rotate between two accounts already saved in Supercell ID, also set
+`SECONDARY_VILLAGE` and `SECONDARY_HOME_BUILDERS`. Add a village-name template for
+each account, plus `assets/misc/account_picker_<lowercase name>.png` containing
+the distinct name from its saved-account picker row. No personal account templates
+are included. Restart the bot after adding templates. Each account gets one task
+pass before the bot waits; switching requires a unique picker match and verifies
+the destination village before continuing. An unknown or ambiguous identity
+pauses account actions.
+
+## Offline Regression Tests
+The tests use local rendered UI crops, generated account templates, and mocked
+device input and OCR. They do not connect to an emulator or download OCR models.
+From a fresh checkout, create the default configuration if it does not exist:
+
+```powershell
+python -m pip install -r tests/requirements.txt
+Copy-Item src/configs.template.py src/configs.py
+python -m unittest discover -s tests -v
+```
+
+The same suite runs in the Windows GitHub Actions test workflow. Fixture regions
+and digests are documented in [tests/fixtures](tests/fixtures/README.md).
+
 ## Miscellaneous
 * Please report issues in the [Issues Tab](https://github.com/m24842/CoC_Bot/issues)
 * For help with setup or usage, open a discussion in [Q&A](https://github.com/m24842/CoC_Bot/discussions/categories/q-a)

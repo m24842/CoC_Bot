@@ -37,7 +37,7 @@ def run_gui(server_port, pipe, debug=False):
     webview.start(debug=debug)
 
 class GUI:
-    def __init__(self, id=None, debug=False):
+    def __init__(self, id=None, debug=False, port=None):
         from multiprocessing import Process, Pipe
         from gui_server.gui_server import start_server
         
@@ -46,7 +46,7 @@ class GUI:
         self.id = id
         parent_conn, child_conn = Pipe()
         self.pipe = parent_conn
-        self.server_port = find_open_port()
+        self.server_port = find_open_port() if port is None else port
         self.server_proc = Process(target=start_server, args=(child_conn, self.server_port, id, False,))
         self.server_proc.start()
         self.window_proc = Process(target=run_gui, args=(self.server_port, child_conn, self.debug))
@@ -62,9 +62,9 @@ class GUI:
             self.window_proc.terminate()
             self.window_proc.join()
 
-def init_gui(id=None, debug=False):
+def init_gui(id=None, debug=False, port=None):
     global COC_BOT_GUI
-    COC_BOT_GUI = GUI(id, debug=debug)
+    COC_BOT_GUI = GUI(id, debug=debug, port=port)
     COC_BOT_GUI.start()
     return COC_BOT_GUI.pipe
 

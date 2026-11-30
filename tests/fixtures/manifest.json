@@ -1,0 +1,661 @@
+{
+  "description": "Real rendered UI pixels, retained only in the recognition regions exercised by tests. All other pixels are black. No complete village layouts or player-name HUDs are included.",
+  "fixtures": {
+    "20261115-072911-league-placement.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          172,
+          81,
+          576,
+          152
+        ],
+        [
+          576,
+          259,
+          1344,
+          346
+        ],
+        [
+          1804,
+          64,
+          1901,
+          163
+        ]
+      ],
+      "sha256": "e2fd0c84720ae64a949465f25c60b91887609e2fce93d28bcf330cd0281fc5a5"
+    },
+    "20261115-074434-builder-edit-stage2.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          0,
+          692,
+          87
+        ],
+        [
+          1555,
+          702,
+          1911,
+          833
+        ]
+      ],
+      "sha256": "49334968a65c3372c675f7188301e1919b975a45efab5fe4da1dea6e0788961a"
+    },
+    "20261115-074437-builder-edit-stage1.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          0,
+          692,
+          87
+        ],
+        [
+          1555,
+          702,
+          1911,
+          833
+        ]
+      ],
+      "sha256": "f98abd416a79ad40c96e33e8071b2472e4a5e9c399dabd79be0bc11c80f412db"
+    },
+    "20261115-075107-locked-dragon-duke.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          643,
+          32,
+          1277,
+          119
+        ],
+        [
+          1641,
+          32,
+          1757,
+          141
+        ],
+        [
+          890,
+          777,
+          1287,
+          849
+        ]
+      ],
+      "sha256": "e19a3e42aaf07e27de1edbdb67efe6b139ed1dd70c616665b08b10d724d4e1fc"
+    },
+    "20261115-075214-hero-hall-required.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          643,
+          32,
+          1277,
+          119
+        ],
+        [
+          1641,
+          32,
+          1757,
+          141
+        ],
+        [
+          890,
+          777,
+          1287,
+          849
+        ]
+      ],
+      "sha256": "5bead30620f102d6da3170e26c9473a8ce61db62b56cb5e831628d4fee8f6674"
+    },
+    "20261115-080024-cosmetics-shop.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          748,
+          199,
+          1172,
+          293
+        ],
+        [
+          1785,
+          24,
+          1911,
+          141
+        ]
+      ],
+      "sha256": "d3b6daf178d1ac9b7199db1f87b0b65d81794627186b7cf03fb1cbb5920a56ec"
+    },
+    "20261115-080117-builder-editor-recovered.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          0,
+          692,
+          87
+        ],
+        [
+          652,
+          275,
+          1268,
+          379
+        ],
+        [
+          566,
+          437,
+          1354,
+          548
+        ],
+        [
+          744,
+          588,
+          1181,
+          800
+        ]
+      ],
+      "sha256": "b86299bfdac17ead32424ee3b2899bda8a294ecedb234df21ed8ea3754b16cbd"
+    },
+    "daily-reward-day5.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          201,
+          259,
+          1690,
+          908
+        ]
+      ],
+      "sha256": "74f1f80c3e63ac21c6377708dcc6caa08385901e7766c6d99c0bab37bdd06476"
+    },
+    "20261117-115116-home-victory-claim.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          768,
+          263,
+          1153,
+          368
+        ],
+        [
+          748,
+          853,
+          1173,
+          1005
+        ]
+      ],
+      "sha256": "efad2fec7523a305dab6f081ca6bc292125abd0ad6931f9b33b9efacced68005"
+    },
+    "siege-troopbar.png": {
+      "shape": [
+        195,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          0,
+          1920,
+          195
+        ]
+      ],
+      "sha256": "922bc3212b711c14bd1b4a226fc9515ce9c85e3ee5112751ef8c21fbd7ad174d"
+    },
+    "20261117-after-day6.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          528,
+          783,
+          1368,
+          869
+        ],
+        [
+          758,
+          861,
+          1137,
+          996
+        ]
+      ],
+      "sha256": "ec669646b86061b52f8042add0bcfcff18971543d2db18e342ed194f7537d5bb"
+    },
+    "daily-reward-day6.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          201,
+          259,
+          1690,
+          908
+        ]
+      ],
+      "sha256": "f74898ee843bfb0d0b2d5d01e93c62718f0e6dbcfeffd7bd3e1d7826eca2828b"
+    },
+    "20261119-234633-wall-gold-selection.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          517,
+          597,
+          807,
+          641
+        ],
+        [
+          200,
+          840,
+          1500,
+          1080
+        ],
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "d7fd67fe4ea508786bc858d9f82e8b41580fc5e0b427f6565f85e64778d4d3ad"
+    },
+    "daily-reward-day7.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          201,
+          259,
+          1690,
+          908
+        ]
+      ],
+      "sha256": "84b8a5f035644072a1afd96cc73d6734000381c41b7040558f892274e8cceb70"
+    },
+    "20261120-122423-wall-gold-selection.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          517,
+          597,
+          807,
+          641
+        ],
+        [
+          200,
+          840,
+          1500,
+          1080
+        ]
+      ],
+      "sha256": "ecea25687e9db557cdd6d36479f38f1c854c2c54960520de469f4be33f89e45f"
+    },
+    "20261121-100936-backup-before.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          885,
+          1920,
+          1080
+        ]
+      ],
+      "sha256": "7e799184ae3ff4b21252058a354e80c3d74fdaa4f55ed123cf4bc4bfb312753a"
+    },
+    "20261121-100957-backup-one-used.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          0,
+          885,
+          1920,
+          1080
+        ]
+      ],
+      "sha256": "1660ddf70f60afc31582f71bb701ac4eedb0c95486992e760d4bb1a307163de9"
+    },
+    "20261121-225938-home-resource-full.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "ac00241f5570614cc2174bc025cad79e458f59c0aab2d2c237a41a77d7d32ced"
+    },
+    "builder-loot-fixtures/20261110-0053/main_builder_raid_after_recovery.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "0c60831458c0c7c846fdf87a3bc774ffa5953441dc952a3ffff87aad60efbbf7"
+    },
+    "builder-loot-live-20261110-0107/main_builder_loot_attack_after.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "f4d2b4fa88c529f1116ce73653c1d4eddf7e2e7f52f06fd8d96a7bab84b5aaa2"
+    },
+    "builder-resource-20261123-082754.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "4e06e23030b15cf7e43ea4f61ddc2eb663a91cb7bf4f932ee4256f84e8b0230d"
+    },
+    "chest-return-home-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "e34f9efc7fc9269cf8867162a936efa6bc761fc09d88a8db41fc53d7cb693a98"
+    },
+    "chest-start-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          825,
+          0,
+          1095,
+          346
+        ],
+        [
+          672,
+          842,
+          1191,
+          1005
+        ]
+      ],
+      "sha256": "a050e72e2b906a95832c9bd30743181c11489765244f13b308c7ba08c4663aea"
+    },
+    "chest-tap1-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          825,
+          0,
+          1095,
+          346
+        ],
+        [
+          672,
+          842,
+          1191,
+          1005
+        ]
+      ],
+      "sha256": "b0f20c8ea6a3a1aac31244ae1f4105e95b331d07f8762564d620ac1a131cec26"
+    },
+    "chest-tap2-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          825,
+          0,
+          1095,
+          346
+        ],
+        [
+          672,
+          842,
+          1191,
+          1005
+        ]
+      ],
+      "sha256": "8abbbff7c0606a4d0dcd382d52303d89506698e35b5a43ac07815f9dc388ef61"
+    },
+    "chest-tap3-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          825,
+          0,
+          1095,
+          346
+        ],
+        [
+          672,
+          842,
+          1191,
+          1005
+        ]
+      ],
+      "sha256": "f484ecc24a959150c6c40976b2c76a88e530286312b508d095d4288990422ba0"
+    },
+    "chest-tap4-raw.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          576,
+          810,
+          1383,
+          907
+        ],
+        [
+          768,
+          886,
+          1191,
+          1016
+        ]
+      ],
+      "sha256": "629e267b2723d2126a2de3ee61eaccef9a71689d07e230f7dd368a766fac7940"
+    },
+    "home-resource-20261121-230039.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "a90e4b1b12aa935c120ca949c9025a01a01a620b9d1755bafeeb5ed40afd7f47"
+    },
+    "home-resource-20261121-230342.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "3f19d45c1e2120178740075f02aa2059bdf7db759b6ba6a9b4882ca940ca09cb"
+    },
+    "single-upgrade-result.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          1490,
+          0,
+          1920,
+          315
+        ]
+      ],
+      "sha256": "92cb456d1e09847379f9688adc0761c7011fe43e9039361cc29484ee001ee233"
+    },
+    "watch-20261109-233901/1794260529860706000_main_home_wall_after_selection.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          517,
+          597,
+          807,
+          641
+        ],
+        [
+          200,
+          840,
+          1500,
+          1080
+        ]
+      ],
+      "sha256": "65afbed0e1fce861078c88b01a4a1e14833f903a1891f8f87f4783c16b11eb65"
+    },
+    "watch-20261109-233901/1794260533610274700_main_home_wall_before_confirm.png": {
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "retained_regions_xyxy": [
+        [
+          620,
+          40,
+          1310,
+          110
+        ],
+        [
+          1180,
+          870,
+          1510,
+          1030
+        ]
+      ],
+      "sha256": "fa46ebcdcf2181cb2fff6ba9feb9b311ec34554dab9f524edfc99ab23a24a537"
+    }
+  }
+}

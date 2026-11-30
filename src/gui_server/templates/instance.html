@@ -316,6 +316,10 @@
                 }
             } else if (run_status == "now") {
                 last_checked_string = `Checking now`;
+            } else if (run_status == "reconnecting") {
+                last_checked_string = `Reconnecting…`;
+            } else if (run_status == "account_check") {
+                last_checked_string = `Waiting for the configured village`;
             } else if (run_status == "error") {
                 last_checked_string = ``;
             }

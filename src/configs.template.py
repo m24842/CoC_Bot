@@ -26,6 +26,16 @@ START_FROM_MENU_TOP = True
 
 #   Home base upgrade settings
 OPEN_HOME_BUILDERS = 0 # number of home base builders to keep open (not upgrading), suggested to be 0 for maximum efficiency
+PRIORITIZE_HOME_WALLS_WHEN_GOLD_FULL = False # opt in: try a Gold wall before other upgrades when Gold is full and a builder is free
+PERMANENT_HOME_BUILDERS = 5 # set your regular builder count; exclude the temporary Goblin Builder
+
+# Optional verification and saved-account rotation. Named villages require your
+# own village_name_<lowercase name>.png templates in assets/misc. Rotation also
+# needs account_picker_<lowercase name>.png for each saved account. Leave both
+# names empty for ordinary single-account use.
+EXPECTED_VILLAGE = ""
+SECONDARY_VILLAGE = ""
+SECONDARY_HOME_BUILDERS = 5 # regular builder count on the second account
 
 UPGRADE_HEROES = True # can be overridden on desktop or web app
 UPGRADE_HOME_BASE = True # can be overridden on desktop or web app
@@ -138,7 +148,9 @@ TROOP_DEPLOY_TIME = 2 # seconds
 ATTACK_SLOT_RANGE = (0, 100) # inclusive, first slot is index 0
 EXCLUDE_CLAN_TROOPS = True
 ATTACK_HOME_BASE = True # can be overridden on desktop or web app
+PAUSE_HOME_ATTACKS_WHEN_FULL = False # opt in: pause raids when gold, elixir and dark elixir are all full; upgrades continue
 ATTACK_BUILDER_BASE = True # can be overridden on desktop or web app
+PAUSE_BUILDER_ATTACKS_WHEN_FULL = False # opt in: pause when Builder Gold and Builder Elixir are both full; upgrades continue
 
 ########################
 # == System Configs == #
@@ -147,7 +159,9 @@ DEBUG = False
 DISABLE_DEVICE_SLEEP = True
 EMULATOR_TYPE = "bluestacks" # "bluestacks" or "mumu"
 AUTO_START_EMULATOR = True
+AUTO_RECOVER_BLUESTACKS = False # Windows: reopen the selected instance while its GUI bot is enabled
 SUSPEND_EMULATOR_ON_IDLE = False # optionally suspend emulator process when idle to cut down on resource usage
+KEEP_GAME_OPEN_ON_IDLE = False # opt in: leave the verified village open between checks instead of closing the app
 WINDOW_DIMS = (1920, 1080) # width, height
 ADB_ABS_DIR = "" # absolute path to dir with adb executable, leave empty to use system PATH
 BLUESTACKS_BIN_PATH = "" # absolute path to Bluestacks executable, leave empty to use system defaults

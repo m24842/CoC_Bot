@@ -1,0 +1,14 @@
+# Recognition/state tests mock OCR and all device input; no OCR model or GPU is needed.
+adbutils
+apscheduler
+loguru
+numpy
+opencv-python
+pillow
+portalocker
+psutil
+pyminitouch
+rapidfuzz
+requests
+scipy
+uiautomator2

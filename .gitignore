@@ -12,3 +12,9 @@ src/configs.py
 src/configs_build.py
 scripts/start.sh
 app/data
+.env
+.env.*
+!.env.example
+.pytest_cache
+*.log
+runtime/
