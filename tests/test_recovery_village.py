@@ -1,10 +1,10 @@
+from hashlib import shake_256
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -17,11 +17,16 @@ import recovery
 
 
 def name_template(label):
-    (width, height), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
-    template = np.zeros((height + baseline + 4, width + 4), dtype=np.uint8)
-    cv2.putText(template, label, (2, height + 1), cv2.FONT_HERSHEY_SIMPLEX,
-                0.7, 255, 2, cv2.LINE_8)
-    return np.where(template > 189, 255, 0).astype(np.uint8)
+    # Fixed binary identity patterns keep geometry independent of font metrics.
+    # A long template must extend past the calendar's 152px visible prefix while
+    # still fitting fully inside the 234px HUD region with its 5px inset.
+    width = min(210, max(64, len(label) * 11))
+    template = np.zeros((24, width), dtype=np.uint8)
+    pixels = 20 * (width - 4)
+    digest = shake_256(label.encode("utf-8")).digest((pixels + 7) // 8)
+    bits = np.unpackbits(np.frombuffer(digest, dtype=np.uint8), count=pixels)
+    template[2:-2, 2:-2] = bits.reshape(20, width - 4) * 255
+    return template
 
 
 def village_frame(hud_icon=None, player_name="primary"):
