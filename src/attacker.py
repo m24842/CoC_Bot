@@ -225,7 +225,7 @@ class Attacker:
         if card_types is None: card_types = [None] * len(card_centers)
         if card_counts is None: card_counts = [0] * len(card_centers)
         
-                try:
+        try:
             # Start holding deploy position w/ additional touch pointer
             Input_Handler.down(0.5, 0.8, pointer=1)
             
