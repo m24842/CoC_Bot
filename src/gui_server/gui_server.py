@@ -30,6 +30,7 @@ class Instance:
             "home_base": not UPGRADE_HOME_BASE,
             "builder_base": not UPGRADE_BUILDER_BASE,
             "home_lab": not UPGRADE_HOME_LAB,
+            "pet_house": not UPGRADE_PETS,
             "builder_lab": not UPGRADE_BUILDER_LAB,
             "home_attacks": not ATTACK_HOME_BASE,
             "builder_attacks": not ATTACK_BUILDER_BASE,
