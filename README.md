@@ -1,6 +1,6 @@
 <h1 align="center">Clash of Clans Bot</h1>
 <p align="center">
-    <a href="#updated-bot-demo">
+    <a href="#latest-bot-demo">
         <img src="media/Cover_Image.png" alt="Cover Image" width="25%">
     </a>
     <br>
