@@ -220,45 +220,28 @@ class Attacker:
         def card_gray(card_center):
             section = Frame_Handler.get_frame_section(card_center-0.01, 0.89, card_center+0.01, 0.91, grayscale=False)
             return np.all(section[:, :, 0] == section[:, :, 1]) and np.all(section[:, :, 1] == section[:, :, 2])
-
-        def release_pointer(pointer, failed):
-            try:
-                Input_Handler.up(pointer=pointer)
-            except Exception:
-                if not failed:
-                    raise
-                # A lost touch connection must not hide the deployment error
-                # or cancellation that caused cleanup in the first place.
-                logger.exception(f"Failed to release deployment pointer {pointer}")
         
         if available_slots is None: available_slots = [1] * len(card_centers)
         if card_types is None: card_types = [None] * len(card_centers)
         if card_counts is None: card_counts = [0] * len(card_centers)
         
-        deployment_failed = False
-        try:
+                try:
             # Start holding deploy position w/ additional touch pointer
             Input_Handler.down(0.5, 0.8, pointer=1)
-
+            
             for i in range(len(card_centers)):
                 if available_slots[i]:
                     # Select slot
                     Input_Handler.click(card_centers[i], 0.9)
-
+                    
                     # Deploy selected slot
                     if card_types[i] in ["hero", "clan"]:
                         Input_Handler.click(0.5, 0.8)
                     elif card_types[i] == "troop":
-                        troop_failed = False
-                        try:
-                            Input_Handler.down(0.5, 0.8, pointer=0)
-                            end_time = time.monotonic() + TROOP_DEPLOY_TIME
-                            while time.monotonic() < end_time and not card_gray(card_centers[i]): time.sleep(0.01)
-                        except BaseException:
-                            troop_failed = True
-                            raise
-                        finally:
-                            release_pointer(0, troop_failed)
+                        Input_Handler.down(0.5, 0.8, pointer=0)
+                        end_time = time.monotonic() + TROOP_DEPLOY_TIME
+                        while time.monotonic() < end_time and not card_gray(card_centers[i]): time.sleep(0.01)
+                        Input_Handler.up(pointer=0)
                     elif card_types[i] == "spell":
                         n = card_counts[i]
                         rxs = np.random.uniform(0.35, 0.65, n)
@@ -267,11 +250,12 @@ class Attacker:
                             Input_Handler.click(*coord)
                     else:
                         Input_Handler.click(0.5, 0.8, n=max(0, card_counts[i]))
-        except BaseException:
-            deployment_failed = True
-            raise
+        except (KeyboardInterrupt, SystemExit): raise
+        except Exception:
+            logger.exception("Error in deploy_troops():")
         finally:
-            release_pointer(1, deployment_failed)
+            # Release additional pointer
+            Input_Handler.up(pointer=1)
         
         # Unselect last card
         Input_Handler.click(0.01, 0.9)
