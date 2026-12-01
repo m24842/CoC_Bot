@@ -225,33 +225,37 @@ class Attacker:
         if card_types is None: card_types = [None] * len(card_centers)
         if card_counts is None: card_counts = [0] * len(card_centers)
         
-        # Start holding deploy position w/ additional touch pointer
-        Input_Handler.down(0.5, 0.8, pointer=1)
-        
-        for i in range(len(card_centers)):
-            if available_slots[i]:
-                # Select slot
-                Input_Handler.click(card_centers[i], 0.9)
-                
-                # Deploy selected slot
-                if card_types[i] in ["hero", "clan"]:
-                    Input_Handler.click(0.5, 0.8)
-                elif card_types[i] == "troop":
-                    Input_Handler.down(0.5, 0.8, pointer=0)
-                    end_time = time.monotonic() + TROOP_DEPLOY_TIME
-                    while time.monotonic() < end_time and not card_gray(card_centers[i]): time.sleep(0.01)
-                    Input_Handler.up(pointer=0)
-                elif card_types[i] == "spell":
-                    n = card_counts[i]
-                    rxs = np.random.uniform(0.35, 0.65, n)
-                    rys = np.random.uniform(0.45, 0.55, n)
-                    for coord in zip(rxs, rys):
-                        Input_Handler.click(*coord)
-                else:
-                    Input_Handler.click(0.5, 0.8, n=max(0, card_counts[i]))
-        
-        # Release additional pointer
-        Input_Handler.up(pointer=1)
+        try:
+            # Start holding deploy position w/ additional touch pointer
+            Input_Handler.down(0.5, 0.8, pointer=1)
+            
+            for i in range(len(card_centers)):
+                if available_slots[i]:
+                    # Select slot
+                    Input_Handler.click(card_centers[i], 0.9)
+                    
+                    # Deploy selected slot
+                    if card_types[i] in ["hero", "clan"]:
+                        Input_Handler.click(0.5, 0.8)
+                    elif card_types[i] == "troop":
+                        Input_Handler.down(0.5, 0.8, pointer=0)
+                        end_time = time.monotonic() + TROOP_DEPLOY_TIME
+                        while time.monotonic() < end_time and not card_gray(card_centers[i]): time.sleep(0.01)
+                        Input_Handler.up(pointer=0)
+                    elif card_types[i] == "spell":
+                        n = card_counts[i]
+                        rxs = np.random.uniform(0.35, 0.65, n)
+                        rys = np.random.uniform(0.45, 0.55, n)
+                        for coord in zip(rxs, rys):
+                            Input_Handler.click(*coord)
+                    else:
+                        Input_Handler.click(0.5, 0.8, n=max(0, card_counts[i]))
+        except (KeyboardInterrupt, SystemExit): raise
+        except Exception:
+            logger.exception("Error in deploy_troops():")
+        finally:
+            # Release additional pointer
+            Input_Handler.up(pointer=1)
         
         # Unselect last card
         Input_Handler.click(0.01, 0.9)
