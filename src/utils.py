@@ -30,10 +30,20 @@ TEMP_CACHE = {}
 def parse_args(debug=None, id=None, gui=None, gui_port=None):
     import argparse
 
+    def str_bool(value):
+        if isinstance(value, bool):
+            return value
+        if value.lower() in ("true", "1", "yes"):
+            return True
+        elif value.lower() in ("false", "0", "no"):
+            return False
+        else:
+            raise argparse.ArgumentTypeError(f"Boolean value expected. Got '{value}'.")
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--debug", action="store_true", default=configs.DEBUG, help="Enable debug mode")
     parser.add_argument("--id", type=str, default=None, help="Instance ID")
-    parser.add_argument("--gui", action="store_true", default=configs.LOCAL_GUI, help="Run with GUI")
+    parser.add_argument("--gui", type=str_bool, default=configs.LOCAL_GUI, choices=[True, False], help="Run with GUI")
     parser.add_argument("--gui-port", type=int, default=None, help="GUI port")
     args = parser.parse_args()
     configs.DEBUG = args.debug if debug is None else debug
@@ -121,6 +131,24 @@ def request_perms():
         if not perms_granted():
             logger.info("Requesting accessibility permissions...")
             send_perm_status("requesting")
+
+            YELLOW = "\033[93m"
+            RED = "\033[91m"
+            UNDERLINE = "\033[4m"
+            BOLD = "\033[1m"
+            DIM = "\033[2m"
+            RESET = "\033[0m"
+            print(
+                f"{BOLD}{RED}***ACTION REQUIRED***{RESET}\n"
+                f"CoC Bot needs permission to control your chosen Android emulator.\n\n"
+                f"Please grant the necessary permissions in: {BOLD}{UNDERLINE}System Preferences > Security & Privacy > System & App Protection Override{RESET}\n"
+                f"(Click the \"+\" button to add permissions for CoC Bot)\n\n"
+                f"{BOLD}{YELLOW}NOTE:{RESET} {DIM}If you previously granted permission and are still seeing this message, "
+                f"you may need to remove and re-grant permission.{RESET}\n"
+                f"{BOLD}{YELLOW}NOTE:{RESET} {DIM}Permissions may be located in Accessibility or elsewhere depending "
+                f"on your MacOS version.{RESET}"
+            )
+
             subprocess.run([
                 "open",
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
