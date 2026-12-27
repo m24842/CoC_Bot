@@ -23,6 +23,7 @@ bot_pipe = None
 class Instance:
     def __init__(self, id=None):
         self.id = id if id is not None else ""
+        self.perm_status = ""
         self.run_status = ""
         self.end_time = 0
         task_settings = {
@@ -59,6 +60,7 @@ def handle_instance(id):
         end_time=instance.end_time,
         current_time=time.time(),
         run_status=instance.run_status,
+        perm_status=instance.perm_status,
         exclusions=list(instance.exclusions),
     )
 
@@ -108,6 +110,16 @@ def handle_status(id):
         data = request.json
         instance.run_status = data.get("status", "")
     return {"status": instance.run_status}
+
+@app.route("/instances/<id>/perm_status", methods=["GET", "POST"])
+def handle_perm_status(id):
+    instance = instances.get(id)
+    if not instance: abort(404)
+    if request.method == "POST":
+        data = request.json
+        print(data)
+        instance.perm_status = data.get("status", "")
+    return {"status": instance.perm_status}
 
 @app.route("/instances/<id>/exclude", methods=["GET", "POST"])
 def handle_exclude(id):

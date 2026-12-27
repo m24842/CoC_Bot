@@ -120,12 +120,32 @@ def request_perms():
 
         if not perms_granted():
             logger.info("Requesting accessibility permissions...")
+            send_perm_status("requesting")
+            subprocess.run([
+                "open",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            ])
             ApplicationServices.AXIsProcessTrustedWithOptions({'AXTrustedCheckOptionPrompt': True})
             while not perms_granted(): time.sleep(0.5)
             logger.info("Accessibility permissions granted!")
 
     elif sys.platform == "win32":
         pass
+
+    send_perm_status("granted")
+
+def send_perm_status(status):
+    import requests
+    if (gui_port := TEMP_CACHE.get("gui_port")) is not None:
+        try:
+            requests.post(
+                f"http://localhost:{gui_port}/instances/{INSTANCE_ID}/perm_status",
+                json={"status": status},
+                timeout=(1, 2)
+            )
+        except (KeyboardInterrupt, SystemExit): raise
+        except Exception as e:
+            logger.error(f"send_perm_status: {e}") 
 
 def require_exit(x=0.99, y=0.99, n=4, delay=0.1):
     def decorator(func):

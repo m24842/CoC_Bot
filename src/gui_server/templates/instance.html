@@ -81,6 +81,7 @@
         let current_time = {{ current_time }};
         let end_time = {{ end_time }};
         let run_status = {{ run_status | tojson }};
+        let perm_status = {{ perm_status | tojson }};
         let exclusions = {{ exclusions | tojson }};
         const web_app_url = "{{ web_app_url }}";
         const time_labels = ['d', 'h', 'm', 's'];
@@ -167,6 +168,17 @@
             }
         }
 
+        async function fetchPermStatus() {
+            try {
+                url = `/instances/${id}/perm_status`; // Only for MacOS GUI
+                const response = await fetch(url);
+                const data = await response.json();
+                perm_status = data.status;
+            } catch (error) {
+                console.error('Error fetching perm status:', error);
+            }
+        }
+
         async function setEndTime(minutes) {
             try {
                 const url = web_app_url ? `${web_app_url}/instances/${id}/end_time` : `/instances/${id}/end_time`;
@@ -238,6 +250,7 @@
             if (!id) return;
             fetchEndTime();
             fetchStatus();
+            fetchPermStatus();
             // fetchNotifications();
             fetchExclusions();
         }
@@ -401,13 +414,29 @@
         function updateAll() {
             updateCountdown();
             updateLastChecked();
-            // updateNotifications();
             updateExclusions();
+            // updateNotifications();
             requestAnimationFrame(updateAll);
         }
 
         initExclusions();
         updateAll();
+
+        function alertPermStatus() {
+            if (perm_status === "") setTimeout(alertPermStatus, 100);
+            else if (perm_status === "requesting") {
+                // Only for MacOS
+                alert(`
+                    CoC Bot needs permission to control your chosen Android emulator.\n\n
+                    Please grant the necessary permissions in System Preferences > Security & Privacy > System & App Protection Override.\n
+                    (Click the "+" button to add permissions for CoC Bot)\n\n
+                    NOTE: If you previously granted permission and are still seeing this message, you may need to remove and re-grant permission.
+                    NOTE: Permissions may be located in Accessibility or elsewhere depending on your MacOS version.
+                `);
+            }
+        }
+
+        setTimeout(alertPermStatus, 1000);
 
         window.addEventListener(
             "keydown",
@@ -440,6 +469,7 @@
                     fetchCurrentTime();
                     fetchEndTime();
                     fetchStatus();
+                    fetchPermStatus();
                     // fetchNotifications();
                     fetchExclusions();
                     document.getElementById("instance_id").textContent = id;
