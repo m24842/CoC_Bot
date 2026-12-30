@@ -28,6 +28,7 @@ START_FROM_MENU_TOP = True
 OPEN_HOME_BUILDERS = 0 # number of home base builders to keep open (not upgrading), suggested to be 0 for maximum efficiency
 
 UPGRADE_HEROES = True # can be overridden on desktop or web app
+UPGRADE_SEASONAL_DEFENSE = False # can be overridden on desktop or web app
 UPGRADE_HOME_BASE = True # can be overridden on desktop or web app
 UPGRADE_HOME_LAB = True # can be overridden on desktop or web app
 UPGRADE_PETS = True # can be overridden on desktop or web app

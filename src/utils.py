@@ -1179,6 +1179,7 @@ class Task_Handler:
         "home_lab": "UPGRADE_HOME_LAB",
         "builder_lab": "UPGRADE_BUILDER_LAB",
         "pet_house": "UPGRADE_PETS",
+        "seasonal_defense": "UPGRADE_SEASONAL_DEFENSE",
         "home_attacks": "ATTACK_HOME_BASE",
         "builder_attacks": "ATTACK_BUILDER_BASE",
         "lab_assistant": "ASSIGN_LAB_ASSISTANT",
@@ -1842,7 +1843,7 @@ class Dev_Tools:
         return optimal_size
 
     @classmethod
-    def optimal_template_scale(cls, frame, template, scale_range=(0.0, 1.0), step=0.1, grayscale=True, prefilter=True, return_results=False, plot_results=False):
+    def optimal_template_scale(cls, frame, template, scale_range=(0.1, 1.0), step=0.1, grayscale=True, prefilter=True, return_results=False, plot_results=False):
         import cv2, numpy as np, matplotlib.pyplot as plt
         scale_range = np.arange(scale_range[0], scale_range[1] + step, step)
         templates = [cv2.resize(template, (0, 0), fx=scale, fy=scale) for scale in scale_range]

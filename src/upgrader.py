@@ -48,11 +48,20 @@ class Upgrader:
 
         return click_with_timeout(locate, timeout=timeout)
 
-    def _click_home_confirm(self, timeout=5):
-        return click_with_timeout(
-            lambda: Frame_Handler.locate(self.assets["confirm"], grayscale=False, thresh=0.85, use_cached=True),
-            timeout=timeout
-        )
+    def _click_home_confirm(self, timeout=5, scales=[1.0]):
+        import cv2, numpy as np
+        scale_templates = []
+        for scale in scales:
+            scale_templates.append(cv2.resize(self.assets["confirm"], (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST))
+
+        def locate():
+            xys = Frame_Handler.batch_locate(scale_templates, thresh=0.80, grayscale=False)
+            for x, y in xys:
+                if x is None or y is None: continue
+                return x, y
+            return None, None
+
+        return click_with_timeout(locate, timeout=timeout)
 
     def _click_builder_confirm(self, timeout=5):
         return click_with_timeout(
@@ -491,6 +500,7 @@ class Upgrader:
             hero_templates = [render_text(text, "SupercellMagic", 17) for text in Cache_Manager.get("vocab", get_vocab())["heroes"]]
             seasonal_defense_template = [render_text("Crafting Station", "SupercellMagic", 17)]
             heros_excluded = Task_Handler.excluded("heroes")
+            seasonal_defense_excluded = Task_Handler.excluded("seasonal_defense")
             
             def locate_upgrade():
                 frame = Frame_Handler.get_frame(grayscale=False)
@@ -507,10 +517,12 @@ class Upgrader:
                 invalid_templates = town_hall_template + hero_templates + seasonal_defense_template
                 locs = Frame_Handler.batch_locate(invalid_templates, menu, thresh=0.75, ref="lc", null_val=-1, grayscale=True, normalize=False, return_all=True)
                 town_hall_loc, hero_locs, seasonal_defense_locs = chunk_list(locs, [1, len(hero_templates), 1])
-                invalid_locs = town_hall_loc[0] + seasonal_defense_locs[0]
+                invalid_locs = town_hall_loc[0]
                 town_hall_loc = town_hall_loc[0][0]
                 if heros_excluded:
                     for locs in hero_locs: invalid_locs += locs
+                if seasonal_defense_excluded:
+                    for locs in seasonal_defense_locs: invalid_locs += locs
                 invalid_y_locs = np.array(invalid_locs)[:, 1] / WINDOW_DIMS[1] + menu_top
 
                 # Choose an upgrade
@@ -532,7 +544,7 @@ class Upgrader:
                 if len(discounted_upgrades) > 0:
                     x_upgrade, y_upgrade = menu_center, np.random.choice(discounted_upgrades)
                 elif len(valid_y_locs) > 0:
-                    x_upgrade, y_upgrade = menu_center, np.random.choice(valid_y_locs)
+                    x_upgrade, y_upgrade = menu_center, valid_y_locs[0]#np.random.choice(valid_y_locs)
                 else:
                     x_upgrade, y_upgrade = None, None
 
@@ -573,7 +585,7 @@ class Upgrader:
             if in_hero_hall and Task_Handler.excluded("heros"): return None
             
             # Click confirm button
-            if not self._click_home_confirm(): return None
+            if not self._click_home_confirm(scales=[0.76, 1.0]): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise
@@ -590,6 +602,8 @@ class Upgrader:
             if type(upgrade_text) == str: upgrade_text = [upgrade_text]
             if Task_Handler.excluded("heroes"):
                 upgrade_text = list(set(upgrade_text) - set(Cache_Manager.get("vocab", get_vocab())["heroes"]))
+            if Task_Handler.excluded("seasonal_defense"):
+                upgrade_text = list(set(upgrade_text) - set(["Crafting Station"]))
             if len(upgrade_text) == 0: return None
             templates = self._get_upgrade_templates(upgrade_text, include_new=False)
             np.random.shuffle(templates)
@@ -673,7 +687,7 @@ class Upgrader:
                 if Task_Handler.excluded("heroes"): return None
             
             # Click confirm button
-            if not self._click_home_confirm(): return None
+            if not self._click_home_confirm(scales=[0.76, 1.0]): return None
             time.sleep(0.5)
             return upgrade_name
         except (KeyboardInterrupt, SystemExit): raise

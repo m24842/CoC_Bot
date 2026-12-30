@@ -12,9 +12,12 @@ sys.path.append(str(path))
 import os
 import time
 from flask import Flask, render_template, jsonify, abort, request
+from utils import Task_Handler
 try:
+    import configs
     from configs import *
 except:
+    import configs_build as configs
     from configs_build import *
 
 app = Flask(__name__)
@@ -26,19 +29,10 @@ class Instance:
         self.perm_status = ""
         self.run_status = ""
         self.end_time = 0
-        task_settings = {
-            "heroes": not UPGRADE_HEROES,
-            "home_base": not UPGRADE_HOME_BASE,
-            "builder_base": not UPGRADE_BUILDER_BASE,
-            "home_lab": not UPGRADE_HOME_LAB,
-            "pet_house": not UPGRADE_PETS,
-            "builder_lab": not UPGRADE_BUILDER_LAB,
-            "home_attacks": not ATTACK_HOME_BASE,
-            "builder_attacks": not ATTACK_BUILDER_BASE,
-            "lab_assistant": not ASSIGN_LAB_ASSISTANT,
-            "builder_apprentice": not ASSIGN_BUILDER_APPRENTICE,
-        }
-        self.exclusions = set(k for k, v in task_settings.items() if v)
+        self.exclusions = set(
+            k for k, v in Task_Handler.task_defaults.items()
+            if not getattr(configs, Task_Handler.task_defaults[k], False)
+        )
 
 instances = {}
 
